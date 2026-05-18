@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react'
 import Editor from '@monaco-editor/react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { ChevronRight, Layers, X } from 'lucide-react'
+import { ChevronRight, FileText, Layers, X } from 'lucide-react'
 import type { ThemeTokens } from '../services/themes'
 import { registerAllThemes, applyMonacoTheme } from '../services/themes'
 import type { EditorPreferences } from './SettingsEditorTab'
@@ -23,6 +23,8 @@ export interface EditorPaneProps {
   onCursorPositionChange: (pos: { line: number; column: number }) => void
   onChangeSplitFile: (filePath: string | null) => void
   onOpenWelcome: () => void
+  onTriggerInlineEdit?: () => void
+  onSelectLanguage?: () => void
 }
 
 const MONACO_FONT_FAMILY = "'JetBrains Mono', 'Fira Code', Menlo, Monaco, 'Courier New', monospace"
@@ -43,12 +45,14 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
   onValidate,
   onCursorPositionChange,
   onChangeSplitFile,
-  onOpenWelcome
+  onOpenWelcome,
+  onTriggerInlineEdit,
+  onSelectLanguage
 }) => {
   // Auto-focus Monaco editor whenever the active file tab changes so the blinking cursor is immediately visible
   useEffect(() => {
     if (!activeFilePath) return
-    const frameId = requestAnimationFrame(() => {
+    const focusNow = () => {
       if (editorRef.current) {
         editorRef.current.focus()
         const pos = editorRef.current.getPosition?.()
@@ -56,23 +60,23 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
           onCursorPositionChange({ line: pos.lineNumber, column: pos.column })
         }
       }
-    })
-    return () => cancelAnimationFrame(frameId)
+    }
+    const frameId = requestAnimationFrame(focusNow)
+    const timerId = window.setTimeout(focusNow, 80)
+    return () => {
+      cancelAnimationFrame(frameId)
+      window.clearTimeout(timerId)
+    }
   }, [activeFilePath])
 
-  const workspaceRootName = projectPath ? projectPath.split('/').pop() || 'OmniDev Studio' : 'OmniDev Studio'
-
-  const relativeSegments = activeFilePath
-    ? (projectPath && activeFilePath.startsWith(projectPath)
-        ? activeFilePath.slice(projectPath.length).replace(/^\/+/, '')
-        : activeFilePath
-      )
-        .split('/')
-        .filter(Boolean)
-    : []
+  const workspaceRootName = projectPath
+    ? projectPath.split('/').pop() || 'OmniDev Studio'
+    : 'OmniDev Studio'
 
   const breadcrumbSegments = activeFilePath
-    ? [workspaceRootName, ...relativeSegments]
+    ? activeFilePath.startsWith('/')
+      ? activeFilePath.split('/').filter(Boolean)
+      : [workspaceRootName, activeFilePath]
     : []
 
   const buildEditorOptions = (minimapEnabled: boolean) => ({
@@ -85,7 +89,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     lineNumbers: editorPrefs.lineNumbers,
     cursorBlinking: 'smooth' as const,
     cursorSmoothCaretAnimation: 'on' as const,
-    cursorStyle: editorPrefs.cursorStyle || ('line' as const),
+    cursorStyle: 'line' as const,
     cursorWidth: 2,
     renderLineHighlight: 'all' as const,
     inlineSuggest: { enabled: autocompleteEnabled },
@@ -110,8 +114,9 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       pendingJumpRef.current = null
     }
 
-    // Immediately focus editor so the blinking cursor is visible and active
+    // Immediately focus editor so the blinking cursor is visible and ready to type without clicking
     requestAnimationFrame(() => editor.focus())
+    window.setTimeout(() => editor.focus(), 80)
   }
 
   if (!activeFilePath) {
@@ -137,9 +142,38 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
     )
   }
 
+  const isEmptyDocument = (fileContents[activeFilePath] || '').length === 0
+
+  const renderGhostHint = () => {
+    if (!isEmptyDocument) return null
+    return (
+      <div
+        className="pointer-events-none absolute top-[8px] left-[66px] right-4 z-10 text-[13px] leading-[20px] italic text-[#6e7681] font-mono select-none truncate"
+        aria-hidden="true"
+      >
+        <button
+          type="button"
+          onClick={() => onTriggerInlineEdit?.()}
+          className="pointer-events-auto text-[#3794ff] hover:underline italic"
+        >
+          Generate code (⌘I)
+        </button>
+        <span>, or </span>
+        <button
+          type="button"
+          onClick={() => onSelectLanguage?.()}
+          className="pointer-events-auto text-[#3794ff] hover:underline italic"
+        >
+          select a language (⌘K M)
+        </button>
+        <span>. Start typing to dismiss.</span>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
-      {/* VS Code Breadcrumbs Bar (OmniDev Studio > folder > filename) */}
+      {/* VS Code Breadcrumbs Bar directly above line 1 */}
       <div
         className="h-[22px] border-b px-3 flex items-center space-x-1 text-[12px] text-[#858585] overflow-x-auto no-scrollbar shrink-0 select-none"
         style={{ backgroundColor: theme.editorBg, borderColor: theme.borderColor }}
@@ -147,6 +181,9 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
         {breadcrumbSegments.map((seg, idx, arr) => (
           <React.Fragment key={`${seg}-${idx}`}>
             {idx > 0 && <ChevronRight className="w-3 h-3 text-[#6e6e6e] shrink-0" />}
+            {idx === arr.length - 1 && (
+              <FileText className="w-3 h-3 text-[#858585] shrink-0 mr-0.5" strokeWidth={1.6} />
+            )}
             <span
               className={
                 idx === arr.length - 1
@@ -161,10 +198,11 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
       </div>
 
       {/* Monaco Editor Canvas (Single or Split) */}
-      <div className="flex-1 w-full overflow-hidden" style={{ backgroundColor: theme.editorBg }}>
+      <div className="flex-1 w-full overflow-hidden relative" style={{ backgroundColor: theme.editorBg }}>
         {splitFilePath ? (
           <Group orientation="horizontal" className="h-full w-full">
-            <Panel defaultSize="50%" minSize="25%" className="h-full overflow-hidden">
+            <Panel defaultSize="50%" minSize="25%" className="h-full overflow-hidden relative">
+              {renderGhostHint()}
               <Editor
                 height="100%"
                 path={activeFilePath}
@@ -183,7 +221,7 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
             <Separator className="w-[1px] bg-[#2b2b2b] hover:w-[3px] hover:bg-[#0078d4] transition-all cursor-col-resize select-none" />
             <Panel defaultSize="50%" minSize="25%" className="h-full flex flex-col overflow-hidden">
               <div
-                className="h-[26px] border-b px-2.5 flex items-center justify-between text-[12px] shrink-0"
+                className="h-[35px] border-b px-2.5 flex items-center justify-between text-[12px] shrink-0"
                 style={{ backgroundColor: theme.tabsBg, borderColor: theme.borderColor }}
               >
                 <div className="flex items-center space-x-2 min-w-0">
@@ -230,20 +268,23 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
             </Panel>
           </Group>
         ) : (
-          <Editor
-            height="100%"
-            path={activeFilePath}
-            value={fileContents[activeFilePath] || ''}
-            onChange={(value) => onChangeFileContent(activeFilePath, value || '', true)}
-            theme={selectedTheme}
-            onValidate={(markers) => onValidate(activeFilePath, markers)}
-            beforeMount={(m) => {
-              registerAllThemes(m)
-              applyMonacoTheme(m, selectedTheme)
-            }}
-            onMount={handleMainEditorMount}
-            options={buildEditorOptions(editorPrefs.minimap)}
-          />
+          <>
+            {renderGhostHint()}
+            <Editor
+              height="100%"
+              path={activeFilePath}
+              value={fileContents[activeFilePath] || ''}
+              onChange={(value) => onChangeFileContent(activeFilePath, value || '', true)}
+              theme={selectedTheme}
+              onValidate={(markers) => onValidate(activeFilePath, markers)}
+              beforeMount={(m) => {
+                registerAllThemes(m)
+                applyMonacoTheme(m, selectedTheme)
+              }}
+              onMount={handleMainEditorMount}
+              options={buildEditorOptions(editorPrefs.minimap)}
+            />
+          </>
         )}
       </div>
     </div>
