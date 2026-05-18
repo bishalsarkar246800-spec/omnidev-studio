@@ -6,6 +6,7 @@ import {
   Bug,
   Container,
   Blocks,
+  Sparkles,
   Settings
 } from 'lucide-react'
 import type { ThemeTokens } from '../services/themes'
@@ -17,11 +18,13 @@ export interface ActivityBarProps {
   sidebarPosition: 'left' | 'right'
   activeActivity: string
   showLeftSidebar: boolean
+  aiAgentsActive?: boolean
   gitModifiedCount: number
   extensionsBadgeCount?: number
   updateBadgeAvailable: boolean
   updateTitle: string
   onSelectActivity: (tab: ActivityTabId) => void
+  onToggleAiAgents?: () => void
   onClickSettings: () => void
 }
 
@@ -43,11 +46,13 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   sidebarPosition,
   activeActivity,
   showLeftSidebar,
+  aiAgentsActive = false,
   gitModifiedCount,
   extensionsBadgeCount = 0,
   updateBadgeAvailable,
   updateTitle,
   onSelectActivity,
+  onToggleAiAgents,
   onClickSettings
 }) => {
   const indicatorEdgeClass =
@@ -77,27 +82,44 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
               key={id}
               onClick={() => onSelectActivity(id)}
               title={title}
-              className={`w-12 h-12 flex items-center justify-center relative transition-colors ${
+              className={`w-12 h-11 flex items-center justify-center relative transition-colors ${
                 isActive ? 'text-white' : 'text-[#858585] hover:text-white'
               }`}
             >
               {isActive && (
                 <span
-                  className={`absolute top-0 bottom-0 w-[2px] ${indicatorEdgeClass}`}
+                  className={`absolute top-1 bottom-1 w-[2px] ${indicatorEdgeClass}`}
                   style={{ backgroundColor: theme.accentColor }}
                 />
               )}
-              <Icon className="w-[22px] h-[22px]" strokeWidth={1.5} />
+              <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} />
               {badgeCount > 0 && (
-                <span
-                  className="absolute bottom-2 right-1.5 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums bg-[#0078d4] text-white leading-none"
-                >
+                <span className="absolute bottom-1.5 right-1.5 min-w-[15px] h-[15px] px-1 flex items-center justify-center rounded-full text-[9.5px] font-semibold tabular-nums bg-[#0078d4] text-white leading-none">
                   {badgeCount > 99 ? '99+' : badgeCount}
                 </span>
               )}
             </button>
           )
         })}
+
+        {/* AI Agents Toggle Icon */}
+        {onToggleAiAgents && (
+          <button
+            onClick={onToggleAiAgents}
+            title="AI Agents & Assistant (⌥⌘B)"
+            className={`w-12 h-11 flex items-center justify-center relative transition-colors ${
+              aiAgentsActive ? 'text-white' : 'text-[#858585] hover:text-white'
+            }`}
+          >
+            {aiAgentsActive && (
+              <span
+                className={`absolute top-1 bottom-1 w-[2px] ${indicatorEdgeClass}`}
+                style={{ backgroundColor: theme.accentColor }}
+              />
+            )}
+            <Sparkles className="w-[18px] h-[18px]" strokeWidth={1.5} />
+          </button>
+        )}
       </div>
 
       {/* Bottom Settings Icon + Update Badge */}
@@ -107,9 +129,9 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           title={updateTitle}
           className="w-12 h-11 flex items-center justify-center text-[#858585] hover:text-white relative transition-colors"
         >
-          <Settings className="w-[22px] h-[22px]" strokeWidth={1.5} />
+          <Settings className="w-[18px] h-[18px]" strokeWidth={1.5} />
           {updateBadgeAvailable && (
-            <span className="absolute bottom-2 right-1.5 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full text-[10px] font-semibold bg-[#0078d4] text-white leading-none">
+            <span className="absolute bottom-1.5 right-1.5 min-w-[15px] h-[15px] px-1 flex items-center justify-center rounded-full text-[9.5px] font-semibold bg-[#0078d4] text-white leading-none">
               1
             </span>
           )}
