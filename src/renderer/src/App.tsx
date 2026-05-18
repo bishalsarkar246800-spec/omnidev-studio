@@ -37,6 +37,10 @@ import {
   Columns2,
   LayoutGrid,
   ArrowLeftRight,
+  ArrowLeft,
+  ArrowRight,
+  FileCode2,
+  FileText,
   Maximize2
 } from 'lucide-react'
 import { FileTree, FileNode } from './components/FileTree'
@@ -91,9 +95,9 @@ function getLanguageDisplay(filePath: string | null): string {
 export default function App() {
   const [projectPath, setProjectPath] = useState<string | null>(null)
   const [fileTree, setFileTree] = useState<FileNode[]>([])
-  const [openTabs, setOpenTabs] = useState<string[]>([])
-  const [activeFilePath, setActiveFilePath] = useState<string | null>(null)
-  const [fileContents, setFileContents] = useState<{ [path: string]: string }>({})
+  const [openTabs, setOpenTabs] = useState<string[]>(['Untitled-1'])
+  const [activeFilePath, setActiveFilePath] = useState<string | null>('Untitled-1')
+  const [fileContents, setFileContents] = useState<{ [path: string]: string }>({ 'Untitled-1': '' })
   const [detectedUrl, setDetectedUrl] = useState<string | null>(null)
   
   // Theme state: defaults cleanly to VS Code Dark Modern
@@ -116,9 +120,15 @@ export default function App() {
   // Left Activity Bar active tab: 'files' | 'search' | 'git' | 'docker' | 'extensions'
   const [activeActivity, setActiveActivity] = useState<string>('files')
   const [showLeftSidebar, setShowLeftSidebar] = useState(true)
-  const [sidebarPosition, setSidebarPosition] = useState<'left' | 'right'>(() =>
-    localStorage.getItem('omnidev_sidebar_pos') === 'right' ? 'right' : 'left'
-  )
+  const [sidebarPosition, setSidebarPosition] = useState<'left' | 'right'>(() => {
+    const migrated = localStorage.getItem('omnidev_sidebar_pos_v2_right')
+    if (!migrated) {
+      localStorage.setItem('omnidev_sidebar_pos_v2_right', '1')
+      localStorage.setItem('omnidev_sidebar_pos', 'right')
+      return 'right'
+    }
+    return localStorage.getItem('omnidev_sidebar_pos') === 'left' ? 'left' : 'right'
+  })
   const [showActivityBar, setShowActivityBar] = useState(true)
   const [showStatusBar, setShowStatusBar] = useState(true)
   const [isBottomMaximized, setIsBottomMaximized] = useState(false)
@@ -258,10 +268,28 @@ export default function App() {
       editorRef.current.focus?.()
     }
   }
-  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings'>(() => {
-    const saved = localStorage.getItem('omnidev_show_welcome')
-    return saved === null || saved === 'true' ? 'welcome' : 'file'
-  })
+  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings'>('file')
+
+  const handleOpenUntitledFile = () => {
+    let idx = 1
+    while (openTabs.includes(`Untitled-${idx}`)) idx += 1
+    const name = `Untitled-${idx}`
+    setOpenTabs((prev) => [...prev, name])
+    setFileContents((prev) => ({ ...prev, [name]: '' }))
+    setActiveFilePath(name)
+    setActiveEditorView('file')
+  }
+
+  const handleNavigateTabs = (dir: -1 | 1) => {
+    if (openTabs.length === 0) return
+    const currentIdx = activeFilePath ? openTabs.indexOf(activeFilePath) : -1
+    const nextIdx =
+      currentIdx === -1
+        ? 0
+        : (currentIdx + dir + openTabs.length) % openTabs.length
+    setActiveFilePath(openTabs[nextIdx])
+    setActiveEditorView('file')
+  }
   const [extRefreshSignal, setExtRefreshSignal] = useState(0)
   const [recentFolders, setRecentFolders] = useState<string[]>(() => {
     try {
@@ -824,35 +852,49 @@ export default function App() {
       className="flex flex-col h-screen w-screen overflow-hidden font-sans select-none text-gray-200"
       style={{ backgroundColor: theme.editorBg }}
     >
-      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR */}
+      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR (35px) */}
       <div
-        className="h-9 border-b flex items-center justify-between px-3 select-none shrink-0 app-drag"
+        className="h-[35px] border-b flex items-center justify-between px-3 select-none shrink-0 app-drag"
         style={{ backgroundColor: theme.titleBarBg, borderColor: theme.borderColor }}
       >
         {/* Left: macOS traffic-light clearance */}
-        <div className="flex items-center space-x-1 app-no-drag ml-16 w-28 shrink-0" />
+        <div className="flex items-center space-x-1 app-no-drag ml-16 w-20 shrink-0" />
 
-        {/* Center: Authentic VS Code Command Center */}
-        <div className="app-no-drag flex items-center space-x-1.5 w-full max-w-[460px] mx-2">
+        {/* Center: Navigation Arrows + Authentic VS Code Command Center (38% width) */}
+        <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
+          <button
+            onClick={() => handleNavigateTabs(-1)}
+            className="p-1 rounded text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors shrink-0"
+            title="Go Back"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
+          </button>
+          <button
+            onClick={() => handleNavigateTabs(1)}
+            className="p-1 rounded text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors shrink-0"
+            title="Go Forward"
+          >
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+          </button>
           <button
             onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-            className="flex-1 flex items-center justify-between px-3 py-1 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#383838] text-[12px] text-zinc-400 transition-colors group"
+            className="flex-1 h-[24px] flex items-center justify-between px-3 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#3c3c3c] text-[12px] text-[#cccccc] transition-colors group"
             title="Search files or run commands (⌘P)"
           >
             <div className="flex items-center space-x-2 min-w-0">
-              <Search className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 shrink-0" />
-              <span className="truncate text-zinc-300">
+              <Search className="w-3.5 h-3.5 text-[#858585] group-hover:text-[#cccccc] shrink-0" />
+              <span className="truncate text-[#cccccc]">
                 {projectPath ? projectPath.split('/').pop() : 'Search'}
               </span>
             </div>
-            <span className="text-[10px] font-mono text-zinc-500 shrink-0">⌘P</span>
+            <span className="text-[10px] font-mono text-[#858585] shrink-0">⌘P</span>
           </button>
           <button
             onClick={() => {
               setShowRightPane(true)
               setRightTab('chat')
             }}
-            className="p-1.5 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#383838] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+            className="h-[24px] px-1.5 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#3c3c3c] text-[#858585] hover:text-[#cccccc] transition-colors shrink-0 flex items-center"
             title="Open AI Agent Chat"
           >
             <Code2 className="w-3.5 h-3.5" />
@@ -1009,13 +1051,14 @@ export default function App() {
         style={{ backgroundColor: theme.titleBarBg }}
         onClick={() => showLayoutMenu && setShowLayoutMenu(false)}
       >
-        {/* FULL-BLEED VS CODE ACTIVITY BAR (48px) */}
+        {/* FULL-BLEED VS CODE ACTIVITY BAR (48px, default Right) */}
         {showActivityBar && !zenMode && (
           <ActivityBar
             theme={theme}
             sidebarPosition={sidebarPosition}
             activeActivity={activeActivity}
             showLeftSidebar={showLeftSidebar}
+            aiAgentsActive={showRightPane && (rightTab === 'chat' || rightTab === 'web_ai')}
             gitModifiedCount={gitStatus.modified}
             updateBadgeAvailable={updateState.status === 'available' || updateState.status === 'ready'}
             updateTitle={
@@ -1030,6 +1073,14 @@ export default function App() {
               else {
                 setActiveActivity(tab)
                 setShowLeftSidebar(true)
+              }
+            }}
+            onToggleAiAgents={() => {
+              if (showRightPane && (rightTab === 'chat' || rightTab === 'web_ai')) {
+                setShowRightPane(false)
+              } else {
+                setShowRightPane(true)
+                setRightTab('chat')
               }
             }}
             onClickSettings={() => {
@@ -1372,25 +1423,26 @@ export default function App() {
                   minSize="20%"
                   className="flex flex-col overflow-hidden"
                 >
-                  {/* Editor Tab Bar */}
+                  {/* Editor Tab Bar (35px VS Code Dark Modern) */}
                   <div
-                    className="h-8 border-b flex items-center justify-between px-1 overflow-x-auto shrink-0"
+                    className="h-[35px] border-b flex items-center justify-between pr-2 overflow-x-auto no-scrollbar shrink-0"
                     style={{ backgroundColor: theme.tabsBg, borderColor: theme.borderColor }}
                   >
-                    <div className="flex items-center">
+                    <div className="flex items-center h-full">
                       {showWelcomeTab && (
                         <div
                           onClick={() => setActiveEditorView('welcome')}
-                          className={`flex items-center space-x-2 px-3 py-1.5 text-[11.5px] cursor-pointer border-r border-white/[0.05] border-t transition-colors ${
+                          className={`h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer border-r border-[#2b2b2b] border-t transition-colors ${
                             activeEditorView === 'welcome'
-                              ? 'text-zinc-100 font-medium'
-                              : 'border-t-transparent text-zinc-500 hover:text-zinc-200'
+                              ? 'text-white font-normal'
+                              : 'border-t-transparent text-[#858585] hover:text-[#cccccc]'
                           }`}
                           style={{
-                            backgroundColor: activeEditorView === 'welcome' ? theme.editorBg : 'transparent',
+                            backgroundColor: activeEditorView === 'welcome' ? theme.editorBg : theme.tabsBg,
                             borderTopColor: activeEditorView === 'welcome' ? theme.accentColor : 'transparent'
                           }}
                         >
+                          <FileText className="w-3.5 h-3.5 text-[#858585] shrink-0" strokeWidth={1.6} />
                           <span>Start</span>
                           <button
                             onClick={(e) => {
@@ -1401,7 +1453,7 @@ export default function App() {
                                 else if (selectedExtension) setActiveEditorView('extension')
                               }
                             }}
-                            className="hover:text-red-400 p-0.5"
+                            className="hover:text-white hover:bg-white/10 rounded p-0.5"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -1531,53 +1583,57 @@ export default function App() {
                         </div>
                       )}
 
-                      {openTabs.map((tabPath) => (
-                        <div
-                          key={tabPath}
-                          onClick={() => {
-                            setActiveFilePath(tabPath)
-                            setActiveEditorView('file')
-                          }}
-                          onContextMenu={(e) => {
-                            e.preventDefault()
-                            setTabCtxMenu({ x: e.clientX, y: e.clientY, tabPath })
-                          }}
-                          className={`group flex items-center space-x-1.5 px-3 py-1 text-xs cursor-pointer border-t-2 rounded-t ${
-                            activeEditorView === 'file' && activeFilePath === tabPath
-                              ? 'text-white font-medium'
-                              : 'border-transparent text-gray-400 hover:text-gray-200'
-                          }`}
-                          style={{
-                            backgroundColor:
-                              activeEditorView === 'file' && activeFilePath === tabPath
-                                ? theme.editorBg
-                                : 'transparent',
-                            borderTopColor:
-                              activeEditorView === 'file' && activeFilePath === tabPath
-                                ? theme.accentColor
-                                : 'transparent'
-                          }}
-                        >
-                          <span>{tabPath.split('/').pop()}</span>
-                          {dirtyFiles[tabPath] ? (
-                            <button
-                              onClick={(e) => handleCloseTab(tabPath, e)}
-                              className="p-0.5"
-                              title="Unsaved changes (click to close)"
-                            >
-                              <span className="block w-2 h-2 rounded-full bg-zinc-200 group-hover:hidden" />
-                              <X className="w-3 h-3 hidden group-hover:block hover:text-red-400" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={(e) => handleCloseTab(tabPath, e)}
-                              className="hover:text-red-400 p-0.5"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
+                      {openTabs.map((tabPath) => {
+                        const isActiveTab = activeEditorView === 'file' && activeFilePath === tabPath
+                        const fileName = tabPath.split('/').pop() || tabPath
+                        const isCodeFile = /\.(ts|tsx|js|jsx|py|java|cpp|c|go|rs|html|css|json)$/i.test(fileName)
+                        return (
+                          <div
+                            key={tabPath}
+                            onClick={() => {
+                              setActiveFilePath(tabPath)
+                              setActiveEditorView('file')
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              setTabCtxMenu({ x: e.clientX, y: e.clientY, tabPath })
+                            }}
+                            className={`group h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer border-r border-[#2b2b2b] border-t transition-colors ${
+                              isActiveTab
+                                ? 'text-white font-normal'
+                                : 'border-t-transparent text-[#858585] hover:text-[#cccccc]'
+                            }`}
+                            style={{
+                              backgroundColor: isActiveTab ? theme.editorBg : theme.tabsBg,
+                              borderTopColor: isActiveTab ? theme.accentColor : 'transparent'
+                            }}
+                          >
+                            {isCodeFile ? (
+                              <FileCode2 className="w-3.5 h-3.5 text-[#3794ff] shrink-0" strokeWidth={1.6} />
+                            ) : (
+                              <FileText className="w-3.5 h-3.5 text-[#858585] shrink-0" strokeWidth={1.6} />
+                            )}
+                            <span>{fileName}</span>
+                            {dirtyFiles[tabPath] ? (
+                              <button
+                                onClick={(e) => handleCloseTab(tabPath, e)}
+                                className="p-0.5 rounded hover:bg-white/10"
+                                title="Unsaved changes (click to close)"
+                              >
+                                <span className="block w-2 h-2 rounded-full bg-[#cccccc] group-hover:hidden" />
+                                <X className="w-3 h-3 hidden group-hover:block hover:text-white" />
+                              </button>
+                            ) : (
+                              <button
+                                onClick={(e) => handleCloseTab(tabPath, e)}
+                                className="opacity-70 group-hover:opacity-100 hover:text-white hover:bg-white/10 rounded p-0.5"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
 
                     {activeEditorView === 'file' && activeFilePath && (
@@ -1685,7 +1741,13 @@ export default function App() {
                           setShowWelcomeOnStartup(val)
                           localStorage.setItem('omnidev_show_welcome', String(val))
                         }}
-                        onNewFile={() => handleTriggerNewItem(projectPath, 'file')}
+                        onNewFile={() => {
+                          if (projectPath) {
+                            handleTriggerNewItem(projectPath, 'file')
+                          } else {
+                            handleOpenUntitledFile()
+                          }
+                        }}
                         onNewFolder={() => handleTriggerNewItem(projectPath, 'folder')}
                         onOpenFolder={handleOpenFolder}
                         onOpenAny={handleOpenAny}
@@ -1737,6 +1799,8 @@ export default function App() {
                           setShowWelcomeTab(true)
                           setActiveEditorView('welcome')
                         }}
+                        onTriggerInlineEdit={() => setIsInlineEditOpen(true)}
+                        onSelectLanguage={() => setCommandPalette({ isOpen: true, mode: 'commands' })}
                       />
                     )}
                   </div>
