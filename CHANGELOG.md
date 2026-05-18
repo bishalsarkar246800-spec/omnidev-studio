@@ -2,6 +2,13 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.4.4] - 2026-12-17
+
+### Improved
+- **Right-Edge Activity Bar (Default Right)**: Moved the Activity Bar to the right edge (toggleable left/right), crisp `18px` line icons (`#858585` / `#ffffff`, `2px` right accent bar), `#0078d4` badges, and dedicated AI Agents toggle icon.
+- **Live Default `Untitled-1` Monaco Tab & Ghost Hint**: Launches with an active `Untitled-1` editor tab alongside `Start`, instant auto-focused smooth blinking cursor, italic line-1 placeholder (`Generate code (⌘I), or select a language (⌘K M). Start typing to dismiss.`), and full-path breadcrumb bar.
+- **Exact `35px` VS Code Title Bar & Tabs**: `35px` Title Bar with `← →` navigation arrows and `38%` centered Command Center search bar, `35px` Dark Modern tabs with `1px` top accent border and file-type icons, and polished Start screen typography (`24px` heading, `10px 14px` cards, `#2d2d2d` badges).
+
 ## [1.4.3] - 2026-12-17
 
 ### Added
