@@ -426,13 +426,13 @@ export const WelcomePage: React.FC<{
     <div className="h-full w-full overflow-y-auto flex flex-col justify-between px-10 py-8 select-none text-gray-200">
       <div className="max-w-4xl w-full mx-auto my-auto space-y-8">
         {/* Title & Workspace Meta */}
-        <div className="flex items-end justify-between border-b border-white/[0.06] pb-4">
+        <div className="flex items-end justify-between border-b border-[#2b2b2b] pb-4">
           <div>
-            <h1 className="text-2xl font-semibold text-zinc-100 tracking-tight">OmniDev Studio</h1>
-            <p className="text-xs text-zinc-500 mt-1">Local workspace, Monaco editor &amp; integrated tools</p>
+            <h1 className="text-[24px] font-normal text-[#cccccc] tracking-tight leading-tight">OmniDev Studio</h1>
+            <p className="text-[13px] text-[#858585] mt-1">Local workspace, Monaco editor &amp; integrated tools</p>
           </div>
           {themeName && (
-            <span className="text-[11px] px-2 py-0.5 rounded bg-white/[0.04] text-zinc-400 border border-white/[0.07]">
+            <span className="text-[11px] px-2 py-0.5 rounded bg-[#2d2d2d] text-[#cccccc] border border-[#3c3c3c]">
               {themeName}
             </span>
           )}
@@ -601,21 +601,21 @@ export const WelcomePage: React.FC<{
                     }}
                     className="w-full text-left rounded-md bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] overflow-hidden transition-colors relative group"
                   >
-                    <div className="px-3.5 py-2.5 flex items-start space-x-3">
+                    <div className="px-[14px] py-[10px] flex items-start space-x-3">
                       <div className="mt-0.5 shrink-0">{renderWalkthroughIcon(w.icon)}</div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center space-x-2">
-                          <span className="text-[12.5px] font-medium text-zinc-200 truncate">
+                          <span className="text-[13px] font-medium text-[#cccccc] truncate">
                             {w.title}
                           </span>
                           {w.badge && (
-                            <span className="px-1.5 py-[1px] rounded bg-white/[0.07] border border-white/[0.08] text-zinc-300 text-[9.5px] font-medium shrink-0">
+                            <span className="px-1.5 py-[1px] rounded bg-[#2d2d2d] border border-[#3c3c3c] text-[#cccccc] text-[10px] font-normal shrink-0">
                               {w.badge}
                             </span>
                           )}
                         </div>
                         {w.subtitle && (
-                          <p className="text-[11.5px] text-zinc-500 mt-0.5 leading-snug">
+                          <p className="text-[12px] text-[#858585] mt-0.5 leading-snug">
                             {w.subtitle}
                           </p>
                         )}
