@@ -99,6 +99,15 @@ export interface ElectronAPI {
   onTerminalData: (callback: (id: string, data: string) => void) => () => void
 
   // Git & GitLens
+  gitGetFileAtHead: (
+    projectPath: string,
+    filePath: string
+  ) => Promise<{ content: string; error: string | null }>
+  saveAsDialog: (
+    defaultName: string,
+    content: string,
+    defaultDir?: string | null
+  ) => Promise<{ canceled: boolean; filePath: string | null }>
   gitGetStatus: (projectPath: string) => Promise<{
     branch: string
     modified: number
@@ -278,6 +287,10 @@ const api: ElectronAPI = {
   readDirectory: (dirPath: string) => ipcRenderer.invoke('fs:readDirectory', dirPath),
   readFile: (filePath: string) => ipcRenderer.invoke('fs:readFile', filePath),
   writeFile: (filePath: string, content: string) => ipcRenderer.invoke('fs:writeFile', filePath, content),
+  saveAsDialog: (defaultName: string, content: string, defaultDir?: string | null) =>
+    ipcRenderer.invoke('fs:saveAsDialog', defaultName, content, defaultDir),
+  gitGetFileAtHead: (projectPath: string, filePath: string) =>
+    ipcRenderer.invoke('git:getFileAtHead', projectPath, filePath),
   createFile: (filePath: string) => ipcRenderer.invoke('fs:createFile', filePath),
   createDirectory: (dirPath: string) => ipcRenderer.invoke('fs:createDirectory', dirPath),
   deleteItem: (targetPath: string) => ipcRenderer.invoke('fs:deleteItem', targetPath),
