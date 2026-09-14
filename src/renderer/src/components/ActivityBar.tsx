@@ -10,7 +10,8 @@ import {
   Settings,
   PanelLeft,
   PanelRight,
-  PanelTop
+  PanelTop,
+  UserCircle2
 } from 'lucide-react'
 import type { ThemeTokens } from '../services/themes'
 
@@ -30,6 +31,7 @@ export interface ActivityBarProps {
   onSelectActivity: (tab: ActivityTabId) => void
   onToggleAiAgents?: () => void
   onChangeLocation: (next: ActivityBarLocation) => void
+  onClickAccounts?: () => void
   onClickSettings: () => void
 }
 
@@ -59,6 +61,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   onSelectActivity,
   onToggleAiAgents,
   onChangeLocation,
+  onClickAccounts,
   onClickSettings
 }) => {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
@@ -217,6 +220,24 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
               <PanelTop className="w-[17px] h-[17px]" strokeWidth={1.75} />
             )}
           </button>
+
+          {onClickAccounts && (
+            <button
+              onClick={onClickAccounts}
+              title="Accounts & AI API Keys"
+              className={`relative flex items-center justify-center text-[#868686] hover:text-white transition-colors duration-150 ${
+                isTop ? 'w-[36px] h-[30px]' : 'w-12 h-11'
+              }`}
+            >
+              <span
+                className={`flex items-center justify-center rounded-[8px] hover:bg-white/[0.08] transition-colors duration-150 ${
+                  isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[38px]'
+                }`}
+              >
+                <UserCircle2 className={iconClass} strokeWidth={1.75} />
+              </span>
+            </button>
+          )}
 
           <button
             onClick={onClickSettings}
