@@ -258,6 +258,45 @@ ipcMain.handle('fs:writeFile', async (_event, filePath: string, content: string)
   return true
 })
 
+ipcMain.handle(
+  'fs:saveAsDialog',
+  async (event, defaultName: string, content: string, defaultDir?: string | null) => {
+    const win = getTargetWindow(event.sender)
+    const defaultPath = defaultDir ? path.join(defaultDir, defaultName) : defaultName
+    const res = await dialog.showSaveDialog(win || undefined as any, {
+      title: 'Save File',
+      defaultPath
+    })
+    if (res.canceled || !res.filePath) {
+      return { canceled: true, filePath: null }
+    }
+    fs.mkdirSync(path.dirname(res.filePath), { recursive: true })
+    fs.writeFileSync(res.filePath, content, 'utf-8')
+    return { canceled: false, filePath: res.filePath }
+  }
+)
+
+ipcMain.handle(
+  'git:getFileAtHead',
+  async (_event, projectPath: string, filePath: string): Promise<{ content: string; error: string | null }> => {
+    try {
+      const relPath = path.isAbsolute(filePath)
+        ? path.relative(projectPath, filePath)
+        : filePath
+      const normalized = relPath.replace(/\\/g, '/')
+      const content = execFileSync('git', ['show', `HEAD:${normalized}`], {
+        cwd: projectPath,
+        encoding: 'utf-8',
+        maxBuffer: 5 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe']
+      })
+      return { content, error: null }
+    } catch (e: any) {
+      return { content: '', error: e?.message || 'File not in HEAD' }
+    }
+  }
+)
+
 ipcMain.handle('fs:createFile', async (_event, filePath: string) => {
   if (!fs.existsSync(filePath)) {
     fs.mkdirSync(path.dirname(filePath), { recursive: true })
