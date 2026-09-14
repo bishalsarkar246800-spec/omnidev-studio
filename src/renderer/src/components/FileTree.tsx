@@ -42,40 +42,74 @@ interface FileTreeProps {
 
 function getFileIcon(filename: string) {
   const lower = filename.toLowerCase()
+  if (lower === 'package.json' || lower === 'package-lock.json') {
+    return <FileJson className="w-3.5 h-3.5 text-[#cb3837] shrink-0" strokeWidth={1.7} />
+  }
+  if (lower === 'dockerfile' || lower.startsWith('docker-compose')) {
+    return <span className="text-[9px] font-mono font-bold text-[#2496ed] w-3.5 text-center shrink-0">DK</span>
+  }
+  if (lower === '.gitignore' || lower === '.gitattributes') {
+    return <span className="text-[9px] font-mono font-bold text-[#f05032] w-3.5 text-center shrink-0">GI</span>
+  }
   if (lower.endsWith('.tsx') || lower.endsWith('.jsx')) {
-    return <Atom className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.65} />
+    return <Atom className="w-3.5 h-3.5 text-[#61dafb] shrink-0" strokeWidth={1.75} />
   }
-  if (lower.endsWith('.ts')) {
-    return <span className="text-[9px] font-mono font-semibold text-sky-400/75 w-3.5 text-center shrink-0">TS</span>
+  if (lower.endsWith('.ts') || lower.endsWith('.mts')) {
+    return <span className="text-[9px] font-mono font-bold text-[#3178c6] w-3.5 text-center shrink-0">TS</span>
   }
-  if (lower.endsWith('.js') || lower.endsWith('.mjs')) {
-    return <span className="text-[9px] font-mono font-semibold text-amber-300/75 w-3.5 text-center shrink-0">JS</span>
+  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) {
+    return <span className="text-[9px] font-mono font-bold text-[#f7df1e] w-3.5 text-center shrink-0">JS</span>
   }
-  if (lower.endsWith('.css') || lower.endsWith('.scss')) {
-    return <Braces className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.65} />
+  if (lower.endsWith('.css') || lower.endsWith('.scss') || lower.endsWith('.less')) {
+    return <Braces className="w-3.5 h-3.5 text-[#519aba] shrink-0" strokeWidth={1.75} />
   }
-  if (lower.endsWith('.json')) {
-    return <FileJson className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.65} />
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+    return <Code2 className="w-3.5 h-3.5 text-[#e44d26] shrink-0" strokeWidth={1.75} />
+  }
+  if (lower.endsWith('.json') || lower.endsWith('.jsonc')) {
+    return <FileJson className="w-3.5 h-3.5 text-[#cbcb41] shrink-0" strokeWidth={1.7} />
   }
   if (lower.endsWith('.py')) {
-    return <span className="text-[9px] font-mono font-semibold text-zinc-300 w-3.5 text-center shrink-0">PY</span>
+    return <span className="text-[9px] font-mono font-bold text-[#3776ab] w-3.5 text-center shrink-0">PY</span>
   }
   if (lower.endsWith('.java')) {
-    return <span className="text-[9px] font-mono font-semibold text-zinc-400 w-3.5 text-center shrink-0">JV</span>
+    return <span className="text-[9px] font-mono font-bold text-[#cc3e44] w-3.5 text-center shrink-0">JV</span>
   }
-  if (lower.endsWith('.c') || lower.endsWith('.cpp') || lower.endsWith('.h')) {
-    return <span className="text-[9px] font-mono font-semibold text-zinc-400 w-3.5 text-center shrink-0">C+</span>
+  if (lower.endsWith('.go')) {
+    return <span className="text-[9px] font-mono font-bold text-[#00add8] w-3.5 text-center shrink-0">GO</span>
+  }
+  if (lower.endsWith('.rs')) {
+    return <span className="text-[9px] font-mono font-bold text-[#dea584] w-3.5 text-center shrink-0">RS</span>
+  }
+  if (lower.endsWith('.c') || lower.endsWith('.cpp') || lower.endsWith('.cc') || lower.endsWith('.h') || lower.endsWith('.hpp')) {
+    return <span className="text-[9px] font-mono font-bold text-[#519aba] w-3.5 text-center shrink-0">C+</span>
+  }
+  if (lower.endsWith('.yml') || lower.endsWith('.yaml')) {
+    return <span className="text-[9px] font-mono font-bold text-[#a074c4] w-3.5 text-center shrink-0">YM</span>
   }
   if (lower.endsWith('.sql')) {
-    return <Database className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.65} />
+    return <Database className="w-3.5 h-3.5 text-[#f55385] shrink-0" strokeWidth={1.7} />
   }
-  if (lower.endsWith('.sh') || lower.endsWith('.zsh')) {
-    return <Terminal className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.65} />
+  if (lower.endsWith('.sh') || lower.endsWith('.zsh') || lower.endsWith('.bash')) {
+    return <Terminal className="w-3.5 h-3.5 text-[#89e051] shrink-0" strokeWidth={1.7} />
   }
-  if (lower.endsWith('.md')) {
-    return <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.65} />
+  if (lower.endsWith('.md') || lower.endsWith('.mdx')) {
+    return <FileText className="w-3.5 h-3.5 text-[#519aba] shrink-0" strokeWidth={1.7} />
   }
-  return <Code2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" strokeWidth={1.65} />
+  if (/\.(png|jpg|jpeg|svg|gif|webp|ico)$/i.test(lower)) {
+    return <span className="text-[9px] font-mono font-bold text-[#a074c4] w-3.5 text-center shrink-0">IM</span>
+  }
+  return <Code2 className="w-3.5 h-3.5 text-[#858585] shrink-0" strokeWidth={1.65} />
+}
+
+function getFolderColor(name: string): string {
+  const lower = name.toLowerCase()
+  if (lower === 'src' || lower === 'app') return 'text-[#4ec9b0]'
+  if (lower === 'components' || lower === 'ui') return 'text-[#519aba]'
+  if (lower === 'services' || lower === 'lib' || lower === 'utils') return 'text-[#dcdcaa]'
+  if (lower === 'scripts' || lower === 'build' || lower === 'dist') return 'text-[#ce9178]'
+  if (lower === 'public' || lower === 'assets') return 'text-[#c586c0]'
+  return 'text-[#90a4ae]'
 }
 
 function getStatusColor(status: string | undefined) {
@@ -283,7 +317,7 @@ const FileTreeItem: React.FC<{
               {isOpen ? (
                 <FolderOpen className="w-3.5 h-3.5 text-zinc-400 shrink-0" strokeWidth={1.6} />
               ) : (
-                <Folder className="w-3.5 h-3.5 text-zinc-500 shrink-0" strokeWidth={1.6} />
+                <Folder className={`w-3.5 h-3.5 shrink-0 ${getFolderColor(node.name)}`} strokeWidth={1.65} />
               )}
             </>
           ) : (
@@ -349,7 +383,7 @@ const FileTreeItem: React.FC<{
       {node.isDirectory && isOpen && node.children && (
         <div className="relative">
           <div
-            className="pointer-events-none absolute top-0 bottom-0 w-px bg-white/[0.06]"
+            className="pointer-events-none absolute top-0 bottom-0 w-px bg-white/[0.09]"
             style={{ left: `${depth * 12 + 12}px` }}
           />
           {node.children.map((child) => (
