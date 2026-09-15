@@ -17,7 +17,7 @@ export interface OutputLogEntry {
   message: string
 }
 
-export type BottomPanelTab = 'problems' | 'output' | 'terminal' | 'ports'
+export type BottomPanelTab = 'problems' | 'output' | 'debug_console' | 'terminal' | 'ports'
 
 interface BottomPanelProps {
   activeTab: BottomPanelTab
@@ -35,6 +35,7 @@ interface BottomPanelProps {
   onClearOutput: () => void
   detectedPorts: string[]
   onOpenPortInPreview: (url: string) => void
+  onFixTerminalError?: (errorContext: string) => void
 }
 
 export const BottomPanel: React.FC<BottomPanelProps> = ({
@@ -52,17 +53,43 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   outputLogs,
   onClearOutput,
   detectedPorts,
-  onOpenPortInPreview
+  onOpenPortInPreview,
+  onFixTerminalError
 }) => {
+  const [debugInput, setDebugInput] = React.useState('')
+  const [debugLines, setDebugLines] = React.useState<Array<{ type: 'in' | 'out' | 'err'; text: string }>>([
+    { type: 'out', text: 'OmniDev Debug Console ready. Evaluate JavaScript expressions below.' }
+  ])
   const errorCount = problems.filter((p) => p.severity === 'error').length
   const warningCount = problems.filter((p) => p.severity === 'warning').length
 
   const tabs: { id: BottomPanelTab; label: string; badge?: number }[] = [
     { id: 'problems', label: 'PROBLEMS', badge: problems.length },
     { id: 'output', label: 'OUTPUT' },
+    { id: 'debug_console', label: 'DEBUG CONSOLE' },
     { id: 'terminal', label: 'TERMINAL' },
     { id: 'ports', label: 'PORTS', badge: detectedPorts.length }
   ]
+
+  const handleEvalDebug = (e: React.FormEvent) => {
+    e.preventDefault()
+    const expr = debugInput.trim()
+    if (!expr) return
+    setDebugInput('')
+    try {
+      // eslint-disable-next-line no-new-func
+      const result = new Function(`"use strict"; return (${expr})`)()
+      const formatted =
+        typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result)
+      setDebugLines((prev) => [...prev, { type: 'in', text: expr }, { type: 'out', text: formatted }])
+    } catch (err: any) {
+      setDebugLines((prev) => [
+        ...prev,
+        { type: 'in', text: expr },
+        { type: 'err', text: err?.message || String(err) }
+      ])
+    }
+  }
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden" style={{ backgroundColor: bgColor }}>
@@ -137,8 +164,42 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
       {/* Panel Body — keep TerminalPane mounted so PTY shells persist */}
       <div className="flex-1 overflow-hidden relative">
         <div className={activeTab === 'terminal' ? 'h-full w-full' : 'hidden'}>
-          <TerminalPane bgColor={bgColor} accentColor={accentColor} />
+          <TerminalPane bgColor={bgColor} accentColor={accentColor} onFixErrorWithAi={onFixTerminalError} />
         </div>
+
+        {activeTab === 'debug_console' && (
+          <div className="h-full flex flex-col overflow-hidden font-mono text-[11.5px]">
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
+              {debugLines.map((line, i) => (
+                <div
+                  key={i}
+                  className={
+                    line.type === 'in'
+                      ? 'text-[#3794ff]'
+                      : line.type === 'err'
+                      ? 'text-[#f14c4c]'
+                      : 'text-[#cccccc] whitespace-pre-wrap'
+                  }
+                >
+                  {line.type === 'in' ? `> ${line.text}` : line.text}
+                </div>
+              ))}
+            </div>
+            <form
+              onSubmit={handleEvalDebug}
+              className="border-t border-white/[0.08] px-2.5 py-1.5 flex items-center space-x-2 shrink-0"
+            >
+              <span className="text-[#3794ff] font-bold">&gt;</span>
+              <input
+                type="text"
+                value={debugInput}
+                onChange={(e) => setDebugInput(e.target.value)}
+                placeholder="Evaluate expression in Debug Console (e.g. 2 + 2, Date.now())"
+                className="flex-1 bg-transparent text-[#cccccc] placeholder-[#6e7681] outline-none"
+              />
+            </form>
+          </div>
+        )}
 
         {activeTab === 'problems' && (
           <div className="h-full overflow-y-auto p-2 text-xs">
