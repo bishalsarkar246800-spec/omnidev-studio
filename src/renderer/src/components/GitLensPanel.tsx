@@ -390,8 +390,9 @@ export const SourceControlView: React.FC<{
   gitStatus?: GitStatusData
   onRefresh?: () => void
   onSelectFile?: (fullPath: string) => void
+  onOpenDiff?: (fullPath: string) => void
   onPush?: () => void
-}> = ({ projectPath, gitStatus, onRefresh, onSelectFile, onPush }) => {
+}> = ({ projectPath, gitStatus, onRefresh, onSelectFile, onOpenDiff, onPush }) => {
   const [fileFilter, setFileFilter] = useState('')
   const [commitMessage, setCommitMessage] = useState('')
   const [amend, setAmend] = useState(false)
@@ -566,6 +567,18 @@ export const SourceControlView: React.FC<{
 
                     <div className="flex items-center space-x-1 shrink-0 pl-1">
                       <div className="hidden group-hover:flex items-center space-x-0.5">
+                        {onOpenDiff && projectPath && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onOpenDiff(`${projectPath.replace(/\/$/, '')}/${item.path}`)
+                            }}
+                            title="Open Side-by-Side Git Diff (HEAD ↔ Working Tree)"
+                            className="p-0.5 rounded hover:bg-white/10 text-[#3794ff] hover:text-white"
+                          >
+                            <FileDiff className="w-3 h-3" />
+                          </button>
+                        )}
                         <button
                           onClick={(e) => {
                             e.stopPropagation()
@@ -689,9 +702,10 @@ export const GitLensPanel: React.FC<{
   gitStatus?: GitStatusData
   onRefresh?: () => void
   onSelectFile?: (fullPath: string) => void
+  onOpenDiff?: (fullPath: string) => void
   onPush?: () => void
   onOpenFullGraph?: () => void
-}> = ({ projectPath, gitStatus, onRefresh, onSelectFile, onPush, onOpenFullGraph }) => {
+}> = ({ projectPath, gitStatus, onRefresh, onSelectFile, onOpenDiff, onPush, onOpenFullGraph }) => {
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       <div className="px-3 py-1.5 border-b border-white/[0.06] flex items-center justify-between shrink-0">
@@ -729,6 +743,7 @@ export const GitLensPanel: React.FC<{
               gitStatus={gitStatus}
               onRefresh={onRefresh}
               onSelectFile={onSelectFile}
+              onOpenDiff={onOpenDiff}
               onPush={onPush}
             />
           </Panel>
