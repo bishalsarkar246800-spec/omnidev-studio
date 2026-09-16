@@ -2,6 +2,14 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.5.0] - 2026-12-20
+
+### Added
+- **VS Code UI Parity Pack**: Seti/Material colored file & folder icons with indent guides (`FileTree.tsx`), searchable Language Mode QuickPick with 20+ languages (`LanguagePickerModal.tsx`), glassmorphic Notification Center drawer (`NotificationCenter.tsx`), and Activity Bar Accounts/Profile popover (`ActivityBar.tsx`).
+- **Multi-Terminal Sidebar, Split Terminal & Debug Console**: Right-side terminal sessions list, side-by-side split terminal, 1-click `✨ Fix with AI` error handoff (`TerminalPane.tsx`), and interactive `DEBUG CONSOLE` REPL tab (`BottomPanel.tsx`).
+- **Core Editor Power Features**: Native macOS `⌘S` Save As dialog for `Untitled-*` files, Side-by-Side Git Diff Editor (`HEAD ↔ Working Tree`, `DiffEditorTab.tsx`), interactive Breadcrumbs folder dropdown (`EditorPane.tsx`), Markdown Live Split Preview (`MarkdownPreviewPane.tsx`), Pin/Drag-to-Reorder tabs, and Finder Drag & Drop files/folders.
+- **AI Coding Engine**: Live Monaco `InlineCompletionsProvider` ghost-text autocomplete (`aiAutocomplete.ts`) and Multi-File AI Agent Composer with 1-click `Accept All` (`ChatSidebar.tsx`).
+
 ## [1.4.5] - 2026-12-17
 
 ### Added
