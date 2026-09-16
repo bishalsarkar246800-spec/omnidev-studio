@@ -41,6 +41,8 @@ import {
   ArrowRight,
   FileCode2,
   FileText,
+  Pin,
+  GitCompare,
   Maximize2
 } from 'lucide-react'
 import { FileTree, FileNode } from './components/FileTree'
@@ -61,6 +63,9 @@ import { WelcomeTab } from './components/WelcomeTab'
 import { ActivityBar, type ActivityBarLocation } from './components/ActivityBar'
 import { EditorPane } from './components/EditorPane'
 import { StatusBar } from './components/StatusBar'
+import { LanguagePickerModal, LANGUAGE_MODES } from './components/LanguagePickerModal'
+import { NotificationCenter, type AppNotification } from './components/NotificationCenter'
+import { DiffEditorTab } from './components/DiffEditorTab'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchPanel } from './components/SearchPanel'
 import { OutlineTimelinePanel } from './components/OutlineTimelinePanel'
@@ -286,7 +291,81 @@ export default function App() {
       editorRef.current.focus?.()
     }
   }
-  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings'>('file')
+  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings' | 'diff'>('file')
+  const [isLanguagePickerOpen, setIsLanguagePickerOpen] = useState(false)
+  const [languageOverrides, setLanguageOverrides] = useState<Record<string, string>>({})
+  const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false)
+  const [isAccountsOpen, setIsAccountsOpen] = useState(false)
+  const [notifications, setNotifications] = useState<AppNotification[]>([
+    {
+      id: 'welcome-ready',
+      type: 'info',
+      title: 'OmniDev Studio Ready',
+      message: 'VS Code Dark Modern + macOS Glassmorphism workbench initialized.',
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    }
+  ])
+  const [diffEditorTab, setDiffEditorTab] = useState<{
+    filePath: string
+    original: string
+    modified: string
+  } | null>(null)
+  const [pinnedTabs, setPinnedTabs] = useState<Record<string, boolean>>({})
+  const [dragTabPath, setDragTabPath] = useState<string | null>(null)
+  const [isDraggingExternalFile, setIsDraggingExternalFile] = useState(false)
+  const [terminalAiPrompt, setTerminalAiPrompt] = useState<{ id: number; text: string } | null>(null)
+
+  const pushNotification = (type: AppNotification['type'], title: string, message: string) => {
+    setNotifications((prev) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type,
+        title,
+        message,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      },
+      ...prev.slice(0, 29)
+    ])
+  }
+
+  const handleOpenGitDiff = async (fullPath: string) => {
+    if (!projectPath || !window.electronAPI) return
+    const [headRes, currentContent] = await Promise.all([
+      window.electronAPI.gitGetFileAtHead(projectPath, fullPath),
+      window.electronAPI.readFile(fullPath).catch(() => fileContents[fullPath] || '')
+    ])
+    setDiffEditorTab({
+      filePath: fullPath,
+      original: headRes?.content || '',
+      modified: currentContent
+    })
+    setActiveEditorView('diff')
+  }
+
+  const handleApplyMultipleFiles = async (files: Array<{ filePath: string; content: string }>) => {
+    if (!window.electronAPI) return
+    let applied = 0
+    for (const item of files) {
+      const targetPath = item.filePath.startsWith('/')
+        ? item.filePath
+        : projectPath
+        ? `${projectPath.replace(/\/$/, '')}/${item.filePath.replace(/^\/+/, '')}`
+        : null
+      if (!targetPath) continue
+      await window.electronAPI.createFile(targetPath)
+      await window.electronAPI.writeFile(targetPath, item.content)
+      setFileContents((prev) => ({ ...prev, [targetPath]: item.content }))
+      setDirtyFiles((prev) => ({ ...prev, [targetPath]: false }))
+      if (!openTabs.includes(targetPath)) {
+        setOpenTabs((prev) => [...prev, targetPath])
+      }
+      applied += 1
+    }
+    if (applied > 0) {
+      refreshFiles()
+      pushNotification('success', 'Composer Applied', `Applied edits to ${applied} file${applied > 1 ? 's' : ''}.`)
+    }
+  }
 
   const handleOpenUntitledFile = () => {
     let idx = 1
@@ -513,10 +592,36 @@ export default function App() {
   const handleSaveActiveFile = async () => {
     if (!activeFilePath || !window.electronAPI) return
     const content = fileContents[activeFilePath] || ''
+
+    // Native Save As Dialog for Untitled-* buffers
+    if (!activeFilePath.startsWith('/')) {
+      const langId = languageOverrides[activeFilePath]
+      const extHint = LANGUAGE_MODES.find((l) => l.id === langId)?.extensions[0] || '.txt'
+      const defaultName = activeFilePath.includes('.') ? activeFilePath : `${activeFilePath}${extHint}`
+      const res = await window.electronAPI.saveAsDialog(defaultName, content, projectPath)
+      if (!res || res.canceled || !res.filePath) return
+
+      const savedPath = res.filePath
+      setOpenTabs((prev) => prev.map((t) => (t === activeFilePath ? savedPath : t)))
+      setFileContents((prev) => {
+        const next = { ...prev, [savedPath]: content }
+        delete next[activeFilePath]
+        return next
+      })
+      setDirtyFiles((prev) => ({ ...prev, [savedPath]: false }))
+      setActiveFilePath(savedPath)
+      setSaveSuccess(true)
+      setTimeout(() => setSaveSuccess(false), 2000)
+      pushNotification('success', 'File Saved', savedPath.split('/').pop() || savedPath)
+      refreshFiles()
+      return
+    }
+
     await window.electronAPI.writeFile(activeFilePath, content)
     setDirtyFiles((prev) => ({ ...prev, [activeFilePath]: false }))
     setSaveSuccess(true)
     setTimeout(() => setSaveSuccess(false), 2000)
+    pushNotification('success', 'File Saved', activeFilePath.split('/').pop() || activeFilePath)
     refreshFiles()
   }
 
@@ -899,6 +1004,7 @@ export default function App() {
         }
       }}
       onChangeLocation={handleChangeActivityBarLocation}
+      onClickAccounts={() => setIsAccountsOpen((v) => !v)}
       onClickSettings={() => {
         if (updateState.status === 'available' || updateState.status === 'ready') {
           setShowUpdateToast((s) => !s)
@@ -911,9 +1017,45 @@ export default function App() {
 
   return (
     <div
-      className="flex flex-col h-screen w-screen overflow-hidden font-sans select-none text-[#cccccc]"
+      className="flex flex-col h-screen w-screen overflow-hidden font-sans select-none text-[#cccccc] relative"
       style={{ backgroundColor: isGlassTheme ? 'rgba(24, 24, 24, 0.72)' : theme.editorBg }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault()
+          setIsDraggingExternalFile(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDraggingExternalFile(false)
+      }}
+      onDrop={async (e) => {
+        if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return
+        e.preventDefault()
+        setIsDraggingExternalFile(false)
+        for (const f of Array.from(e.dataTransfer.files)) {
+          const droppedPath = (f as any).path as string | undefined
+          if (!droppedPath) continue
+          try {
+            const content = await window.electronAPI?.readFile(droppedPath)
+            if (typeof content === 'string') {
+              await handleSelectFile(droppedPath)
+              pushNotification('info', 'File Opened', droppedPath.split('/').pop() || droppedPath)
+            }
+          } catch {
+            // Likely a dropped folder
+            await handleOpenFolderPath(droppedPath)
+            pushNotification('info', 'Folder Opened', droppedPath.split('/').pop() || droppedPath)
+          }
+        }
+      }}
     >
+      {isDraggingExternalFile && (
+        <div className="fixed inset-0 z-50 bg-[#0078d4]/15 backdrop-blur-sm border-2 border-dashed border-[#0078d4] flex items-center justify-center pointer-events-none">
+          <div className="glass-popover px-6 py-4 text-[14px] font-medium text-white">
+            Drop files or folders to open in OmniDev Studio
+          </div>
+        </div>
+      )}
       {/* 1. PIXEL-MATCHED VS CODE TITLE BAR (35px, Glassmorphic) */}
       <div
         className={`${isGlassTheme ? 'glass-chrome' : ''} h-[35px] border-b flex items-center justify-between px-3 select-none shrink-0 app-drag`}
@@ -1419,6 +1561,7 @@ export default function App() {
                           gitStatus={gitStatus}
                           onRefresh={refreshFiles}
                           onSelectFile={handleSelectFile}
+                          onOpenDiff={handleOpenGitDiff}
                           onPush={handleGitPush}
                           onOpenFullGraph={() => {
                             setShowGitGraphTab(true)
@@ -1639,16 +1782,72 @@ export default function App() {
                         </div>
                       )}
 
+                      {diffEditorTab && (
+                        <div
+                          onClick={() => setActiveEditorView('diff')}
+                          className={`h-full flex items-center space-x-1.5 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors ${
+                            activeEditorView === 'diff'
+                              ? 'text-white border-x-white/[0.08]'
+                              : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc]'
+                          }`}
+                          style={{
+                            backgroundColor: activeEditorView === 'diff' ? theme.editorBg : 'transparent',
+                            borderTopColor: activeEditorView === 'diff' ? theme.accentColor : 'transparent'
+                          }}
+                        >
+                          <GitCompare className="w-3.5 h-3.5 text-[#e2c08d] shrink-0" />
+                          <span className="max-w-[160px] truncate">
+                            {diffEditorTab.filePath.split('/').pop()} (Diff)
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setDiffEditorTab(null)
+                              if (activeEditorView === 'diff') {
+                                setActiveEditorView(activeFilePath ? 'file' : 'welcome')
+                              }
+                            }}
+                            className="hover:text-white hover:bg-white/10 rounded p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
                       {openTabs.map((tabPath) => {
                         const isActiveTab = activeEditorView === 'file' && activeFilePath === tabPath
+                        const isPinned = Boolean(pinnedTabs[tabPath])
                         const fileName = tabPath.split('/').pop() || tabPath
                         const isCodeFile = /\.(ts|tsx|js|jsx|py|java|cpp|c|go|rs|html|css|json)$/i.test(fileName)
                         return (
                           <div
                             key={tabPath}
+                            draggable
+                            onDragStart={() => setDragTabPath(tabPath)}
+                            onDragOver={(e) => {
+                              if (dragTabPath && dragTabPath !== tabPath) e.preventDefault()
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault()
+                              if (!dragTabPath || dragTabPath === tabPath) return
+                              setOpenTabs((prev) => {
+                                const fromIdx = prev.indexOf(dragTabPath)
+                                const toIdx = prev.indexOf(tabPath)
+                                if (fromIdx === -1 || toIdx === -1) return prev
+                                const next = [...prev]
+                                const [moved] = next.splice(fromIdx, 1)
+                                next.splice(toIdx, 0, moved)
+                                return next
+                              })
+                              setDragTabPath(null)
+                            }}
+                            onDragEnd={() => setDragTabPath(null)}
                             onClick={() => {
                               setActiveFilePath(tabPath)
                               setActiveEditorView('file')
+                            }}
+                            onDoubleClick={() => {
+                              setPinnedTabs((prev) => ({ ...prev, [tabPath]: !prev[tabPath] }))
                             }}
                             onContextMenu={(e) => {
                               e.preventDefault()
@@ -1663,7 +1862,9 @@ export default function App() {
                               backgroundColor: isActiveTab ? theme.editorBg : 'transparent',
                               borderTopColor: isActiveTab ? theme.accentColor : 'transparent'
                             }}
+                            title="Drag to reorder · Double-click to Pin/Unpin"
                           >
+                            {isPinned && <Pin className="w-3 h-3 text-[#3794ff] shrink-0" />}
                             {isCodeFile ? (
                               <FileCode2 className="w-3.5 h-3.5 text-[#3794ff] shrink-0" strokeWidth={1.6} />
                             ) : (
@@ -1679,14 +1880,14 @@ export default function App() {
                                 <span className="block w-2 h-2 rounded-full bg-[#cccccc] group-hover:hidden" />
                                 <X className="w-3 h-3 hidden group-hover:block hover:text-white" />
                               </button>
-                            ) : (
+                            ) : !isPinned ? (
                               <button
                                 onClick={(e) => handleCloseTab(tabPath, e)}
                                 className="opacity-70 group-hover:opacity-100 hover:text-white hover:bg-white/10 rounded p-0.5"
                               >
                                 <X className="w-3 h-3" />
                               </button>
-                            )}
+                            ) : null}
                           </div>
                         )
                       })}
@@ -1829,6 +2030,17 @@ export default function App() {
                         themeName={theme.name}
                         editorBg={theme.editorBg}
                       />
+                    ) : activeEditorView === 'diff' && diffEditorTab ? (
+                      <DiffEditorTab
+                        filePath={diffEditorTab.filePath}
+                        originalContent={diffEditorTab.original}
+                        modifiedContent={diffEditorTab.modified}
+                        themeId={selectedTheme}
+                        onClose={() => {
+                          setDiffEditorTab(null)
+                          setActiveEditorView(activeFilePath ? 'file' : 'welcome')
+                        }}
+                      />
                     ) : (
                       <EditorPane
                         theme={theme}
@@ -1838,6 +2050,7 @@ export default function App() {
                         splitFilePath={splitFilePath}
                         openTabs={openTabs}
                         fileContents={fileContents}
+                        languageOverrides={languageOverrides}
                         editorPrefs={editorPrefs}
                         autocompleteEnabled={autocompleteEnabled}
                         editorRef={editorRef}
@@ -1851,12 +2064,13 @@ export default function App() {
                         onValidate={handleEditorValidate}
                         onCursorPositionChange={setCursorPos}
                         onChangeSplitFile={setSplitFilePath}
+                        onSelectFile={handleSelectFile}
                         onOpenWelcome={() => {
                           setShowWelcomeTab(true)
                           setActiveEditorView('welcome')
                         }}
                         onTriggerInlineEdit={() => setIsInlineEditOpen(true)}
-                        onSelectLanguage={() => setCommandPalette({ isOpen: true, mode: 'commands' })}
+                        onSelectLanguage={() => setIsLanguagePickerOpen(true)}
                       />
                     )}
                   </div>
@@ -1905,6 +2119,14 @@ export default function App() {
                           setDetectedUrl(url)
                           setShowRightPane(true)
                           setRightTab('preview')
+                        }}
+                        onFixTerminalError={(errorContext) => {
+                          setShowRightPane(true)
+                          setRightTab('chat')
+                          setTerminalAiPrompt({
+                            id: Date.now(),
+                            text: `Fix this terminal error:\n\`\`\`\n${errorContext}\n\`\`\``
+                          })
                         }}
                       />
                     </Panel>
@@ -1984,11 +2206,14 @@ export default function App() {
                           projectPath={projectPath}
                           fileTree={fileTree}
                           gitStatus={gitStatus}
+                          externalPrompt={terminalAiPrompt}
                           onApplyCodeToFile={(code) => {
                             if (activeFilePath) {
                               setFileContents((prev) => ({ ...prev, [activeFilePath]: code }))
+                              setDirtyFiles((prev) => ({ ...prev, [activeFilePath]: true }))
                             }
                           }}
+                          onApplyMultipleFiles={handleApplyMultipleFiles}
                           onOpenDiffReview={(proposed) => {
                             setDiffModal({ isOpen: true, proposedContent: proposed })
                           }}
@@ -2029,7 +2254,14 @@ export default function App() {
           cursorPos={cursorPos}
           tabSize={editorPrefs.tabSize}
           eol={eol}
-          languageDisplay={activeFilePath ? getLanguageDisplay(activeFilePath) : 'Plain Text'}
+          languageDisplay={
+            activeFilePath && languageOverrides[activeFilePath]
+              ? LANGUAGE_MODES.find((l) => l.id === languageOverrides[activeFilePath])?.label ||
+                languageOverrides[activeFilePath]
+              : activeFilePath
+              ? getLanguageDisplay(activeFilePath)
+              : 'Plain Text'
+          }
           liveServerUrl={detectedUrl}
           liveServerActive={liveServerActive}
           autocompleteEnabled={autocompleteEnabled}
@@ -2062,8 +2294,11 @@ export default function App() {
           }}
           onToggleIndentation={handleToggleIndentation}
           onToggleEol={() => setEol((prev) => (prev === 'LF' ? 'CRLF' : 'LF'))}
-          onClickLanguageMode={() => setCommandPalette({ isOpen: true, mode: 'commands' })}
-          onFormatDocument={handleFormatActiveDocument}
+          onClickLanguageMode={() => setIsLanguagePickerOpen(true)}
+          onFormatDocument={() => {
+            handleFormatActiveDocument()
+            pushNotification('success', 'Document Formatted', 'Formatted active document with Prettier.')
+          }}
           onToggleLiveServer={() => {
             setLiveServerActive((prev) => {
               const next = !prev
@@ -2097,13 +2332,68 @@ export default function App() {
             }
           }}
           onClickNotifications={() => {
-            if (updateState.status === 'idle' || updateState.status === 'up_to_date') {
-              handleCheckForUpdates(true)
-            } else {
-              setShowUpdateToast((s) => !s)
-            }
+            setIsNotificationCenterOpen((v) => !v)
           }}
         />
+      )}
+
+      {/* Language Mode QuickPick Modal (⌘K M / StatusBar Language) */}
+      <LanguagePickerModal
+        isOpen={isLanguagePickerOpen}
+        currentLanguageId={
+          (activeFilePath && languageOverrides[activeFilePath]) || 'plaintext'
+        }
+        activeFileName={activeFilePath ? activeFilePath.split('/').pop() || activeFilePath : null}
+        onSelectLanguage={(langId, label) => {
+          if (activeFilePath) {
+            setLanguageOverrides((prev) => ({ ...prev, [activeFilePath]: langId }))
+            pushNotification('info', 'Language Mode Changed', `Set to ${label}`)
+          }
+        }}
+        onClose={() => setIsLanguagePickerOpen(false)}
+      />
+
+      {/* VS Code Glassmorphic Notification Center Drawer */}
+      <NotificationCenter
+        isOpen={isNotificationCenterOpen}
+        notifications={notifications}
+        onDismiss={(id) => setNotifications((prev) => prev.filter((n) => n.id !== id))}
+        onClearAll={() => setNotifications([])}
+        onClose={() => setIsNotificationCenterOpen(false)}
+        onCheckForUpdates={() => {
+          setIsNotificationCenterOpen(false)
+          handleCheckForUpdates(true)
+        }}
+      />
+
+      {/* Accounts & Profile Quick Popover */}
+      {isAccountsOpen && (
+        <div
+          className="fixed bottom-12 right-14 z-50 w-64 glass-popover p-2 text-[12px] text-[#cccccc] space-y-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-[#858585] font-semibold">
+            Accounts &amp; AI Providers
+          </div>
+          <div className="px-2 py-1.5 rounded-[6px] bg-white/[0.04] flex items-center justify-between">
+            <span>GitHub Repo</span>
+            <span className="text-[11px] text-[#4ec9b0]">Connected</span>
+          </div>
+          <div className="px-2 py-1.5 rounded-[6px] bg-white/[0.04] flex items-center justify-between">
+            <span>Local MLX / Ollama</span>
+            <span className="text-[11px] text-[#3794ff]">Ready</span>
+          </div>
+          <div className="h-px bg-white/[0.08] my-1" />
+          <button
+            onClick={() => {
+              setIsAccountsOpen(false)
+              setIsSettingsOpen(true)
+            }}
+            className="w-full px-2 py-1.5 rounded-[6px] text-left hover:bg-[#0078d4] hover:text-white transition-colors"
+          >
+            Manage AI API Keys &amp; Settings...
+          </button>
+        </div>
       )}
 
       {/* VS CODE / ANTIGRAVITY FLOATING UPDATE NOTIFICATION */}
