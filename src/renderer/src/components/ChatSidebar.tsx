@@ -53,8 +53,24 @@ interface ChatSidebarProps {
   projectPath: string | null
   fileTree?: FileNode[]
   gitStatus?: GitStatusData
+  externalPrompt?: { id: number; text: string } | null
   onApplyCodeToFile: (code: string) => void
+  onApplyMultipleFiles?: (files: Array<{ filePath: string; content: string }>) => Promise<void>
   onOpenDiffReview: (proposedContent: string) => void
+}
+
+function extractMultiFileBlocks(markdown: string): Array<{ filePath: string; content: string }> {
+  const results: Array<{ filePath: string; content: string }> = []
+  const regex = /```[\w+-]*:([^\n`]+)\n([\s\S]*?)```/g
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(markdown)) !== null) {
+    const filePath = match[1].trim()
+    const content = match[2]
+    if (filePath && content.trim()) {
+      results.push({ filePath, content })
+    }
+  }
+  return results
 }
 
 const MODE_META: Record<
@@ -136,7 +152,9 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   projectPath,
   fileTree = [],
   gitStatus,
+  externalPrompt,
   onApplyCodeToFile,
+  onApplyMultipleFiles,
   onOpenDiffReview
 }) => {
   const [mode, setMode] = useState<AgentMode>('code')
@@ -158,6 +176,14 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const [isStreaming, setIsStreaming] = useState(false)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [appliedIndex, setAppliedIndex] = useState<number | null>(null)
+  const [multiAppliedIndex, setMultiAppliedIndex] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (externalPrompt?.text) {
+      setMode('debug')
+      setInput(externalPrompt.text)
+    }
+  }, [externalPrompt?.id])
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const stopStreamRef = useRef<(() => void) | null>(null)
@@ -519,6 +545,29 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
                   >
                     {m.content || (isStreaming && idx === messages.length - 1 ? 'Thinking...' : '')}
                   </div>
+
+                  {(() => {
+                    const multiFiles = m.role === 'assistant' ? extractMultiFileBlocks(m.content) : []
+                    if (multiFiles.length === 0 || !onApplyMultipleFiles) return null
+                    return (
+                      <div className="mt-1.5 p-2 rounded-[8px] bg-[#0078d4]/15 border border-[#0078d4]/40 flex items-center justify-between gap-2">
+                        <div className="text-[11px] text-[#cccccc] truncate">
+                          <span className="font-semibold text-[#4daafc]">Composer:</span>{' '}
+                          {multiFiles.length} file{multiFiles.length > 1 ? 's' : ''} ready ({multiFiles.map((f) => f.filePath.split('/').pop()).join(', ')})
+                        </div>
+                        <button
+                          onClick={async () => {
+                            await onApplyMultipleFiles(multiFiles)
+                            setMultiAppliedIndex(idx)
+                            setTimeout(() => setMultiAppliedIndex(null), 2000)
+                          }}
+                          className="px-2.5 py-1 rounded-[5px] bg-[#0078d4] hover:bg-[#026ec1] text-white text-[11px] font-medium shrink-0 transition-colors"
+                        >
+                          {multiAppliedIndex === idx ? 'Applied All ✓' : `Accept All (${multiFiles.length})`}
+                        </button>
+                      </div>
+                    )
+                  })()}
 
                   {codeBlock && (
                     <div className="flex items-center flex-wrap gap-1.5 pt-0.5">
