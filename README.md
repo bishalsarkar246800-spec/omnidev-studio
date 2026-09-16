@@ -10,7 +10,7 @@
 [![Electron](https://img.shields.io/badge/Electron-Vite-47848F?style=flat&logo=electron&logoColor=white)](https://electron-vite.org/)
 [![React](https://img.shields.io/badge/React-TypeScript-61DAFB?style=flat&logo=react&logoColor=black)](https://react.dev/)
 [![Monaco](https://img.shields.io/badge/Editor-Monaco%200.52-007ACC?style=flat&logo=visualstudiocode&logoColor=white)](#tech-stack--architecture)
-[![Version](https://img.shields.io/badge/Version-1.2.0-8B5CF6?style=flat)](package.json)
+[![Version](https://img.shields.io/badge/Version-1.5.0-8B5CF6?style=flat)](package.json)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=flat)](package.json)
 
 </div>
@@ -21,11 +21,11 @@
 
 **OmniDev Studio** is a desktop developer workspace that unifies a Monaco code editor, integrated PTY terminals, a GitLens-style commit graph, live localhost preview, Docker controls, VS Code extension browsing, and embedded Web/API AI assistants inside a custom Obsidian Zinc interface.
 
-- **Obsidian Zinc & VS Code Dark Modern UI:** Authentic VS Code Dark Modern curved-edge workbench with movable Primary Side Bar (Left ↔ Right), Customize Layout menu, Zen Mode, and 15+ bundled themes (`Dracula`, `Tokyo Night`, `One Dark Pro`, `Monokai`, `Night Owl`, `Nord`, `Cobalt2`, `GitHub Dark/Light`, `Solarized`, `JellyFish`).
-- **Monaco Editor, Quick Open & Split Panes:** Multi-tab syntax-highlighted editing, Split Editor Right (`Cmd+\`), Editor Breadcrumbs, full VS Code Quick Open (`Cmd+P` with fuzzy search, `>` commands, `@` symbols, `:` go to line, `?` help), global Search & Replace (`Cmd+Shift+F`), and native macOS File/View/Terminal menu integration.
-- **GitLens-Style Commit Graph & Diff Review:** Interactive commit graph (`GitLensPanel`), branch status tracking, staged/unstaged changes, and side-by-side `DiffReviewModal`.
-- **Integrated PTY Terminal:** Multi-tab native `zsh` shells powered by `node-pty` and `@xterm/xterm` with responsive fit and clickable web links.
-- **Web AI & Multi-Provider API Chat:** Embedded Web AI pane alongside configurable API chat backed by OS Keychain (`safeStorage`) encrypted key storage.
+- **VS Code Dark Modern + macOS Glassmorphism UI:** Unified movable Activity Bar (`Left` | `Right` | `Top`), native macOS vibrancy, `24px` interactive Status Bar, Seti/Material colored file icons, Notification Center drawer, Accounts popover, Pin/Drag-to-Reorder tabs, and Finder Drag & Drop.
+- **Monaco Editor, Quick Open & Power Features:** Smooth blinking cursor with instant auto-focus, live AI Ghost-Text Autocomplete (`Tab`), Language Mode QuickPick (`⌘K M`), native `⌘S` Save As for `Untitled-*`, interactive Breadcrumbs dropdown, Markdown Live Split Preview, and global Search & Replace (`Cmd+Shift+F`).
+- **GitLens Commit Graph & Side-by-Side Diff Editor:** Interactive multi-lane SVG commit graph, staged/unstaged changes, and Monaco `HEAD ↔ Working Tree` Side-by-Side/Inline Diff Editor.
+- **Multi-Terminal, Split Shells & Debug Console:** Right-side terminal sessions sidebar, side-by-side split `zsh` shells (`node-pty` + `@xterm/xterm`), 1-click `✨ Fix with AI` error handoff, and interactive `DEBUG CONSOLE` REPL.
+- **Web AI & Multi-File AI Agent Composer:** Embedded Web AI pane (Gemini, ChatGPT, Claude, DeepSeek, v0) alongside Multi-File AI Agent Composer with 1-click `Accept All`, OS Keychain (`safeStorage`) encrypted key storage, and `465 KB` instant OTA delta updates.
 - **Extensions, Live Preview & Docker Panel:** Clean fresh-start Open-VSX marketplace (zero pre-installed bloat, VS Code blue progress bar, Popular/Recommended catalog & `.vsix` install), live localhost preview, and Docker container controls.
 
 ---
