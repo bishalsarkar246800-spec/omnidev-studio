@@ -2,6 +2,15 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.4.3] - 2026-12-17
+
+### Added
+- **Full 22px Interactive VS Code Status Bar (`StatusBar.tsx`)**: Left `>< OmniDev` accent pill, Git branch + Sync button, Errors/Warnings counters, and clickable right-side controls for live `Ln/Col` (Go to Line), `Spaces: 4` (2/4 toggle), `UTF-8`, `LF`/`CRLF` toggle, `{ } Language Mode`, `Prettier` formatter trigger, `Go Live` preview toggle, `Autocomplete` inline suggestions toggle, `Sandbox: Off/On`, `Local MLX / AI Ready` pill, and Notification Bell.
+- **Modular Workbench Components**: Extracted `ActivityBar.tsx` (22px minimalist monochrome icons, 2px edge active indicator, `#0078d4` numeric pill badges), `EditorPane.tsx` (smooth blinking cursor, auto-focus on tab switch, VS Code `OmniDev Studio > folder > filename` breadcrumbs), and `WelcomeTab.tsx`.
+
+### Improved
+- **Strict Dark Modern Palette & 13px UI Scale**: Enforced `#1f1f1f` editor/welcome background, `#181818` chrome, `1px solid #2b2b2b` dividers, `42px` Marketplace extension icons, and `'JetBrains Mono', 'Fira Code'` Monaco typography with `cursorSmoothCaretAnimation: "on"`.
+
 ## [1.4.2] - 2026-12-16
 
 ### Added
