@@ -13,7 +13,7 @@ export interface EditorPreferences {
 
 export const DEFAULT_EDITOR_PREFS: EditorPreferences = {
   fontSize: 13,
-  tabSize: 2,
+  tabSize: 4,
   wordWrap: 'off',
   minimap: true,
   autoSave: false,
