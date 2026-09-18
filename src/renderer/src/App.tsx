@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import Editor, { useMonaco } from '@monaco-editor/react'
+import { useMonaco } from '@monaco-editor/react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import {
   Files,
@@ -52,7 +52,11 @@ import { GitLensPanel, CommitGraphView, GitStatusData } from './components/GitLe
 import { CommitGraphEditorTab } from './components/CommitGraphEditorTab'
 import { ExtensionsPanel } from './components/ExtensionsPanel'
 import { ExtensionDetailView } from './components/ExtensionDetailView'
-import { WelcomePage, WalkthroughStep } from './components/WelcomePage'
+import { WalkthroughStep } from './components/WelcomePage'
+import { WelcomeTab } from './components/WelcomeTab'
+import { ActivityBar } from './components/ActivityBar'
+import { EditorPane } from './components/EditorPane'
+import { StatusBar } from './components/StatusBar'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchPanel } from './components/SearchPanel'
 import { OutlineTimelinePanel } from './components/OutlineTimelinePanel'
@@ -230,6 +234,30 @@ export default function App() {
       return DEFAULT_EDITOR_PREFS
     }
   })
+  const [eol, setEol] = useState<'LF' | 'CRLF'>('LF')
+  const [autocompleteEnabled, setAutocompleteEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem('omnidev_autocomplete_enabled')
+    return saved === null ? true : saved === 'true'
+  })
+  const [sandboxEnabled, setSandboxEnabled] = useState<boolean>(() => {
+    return localStorage.getItem('omnidev_sandbox_enabled') === 'true'
+  })
+  const [liveServerActive, setLiveServerActive] = useState(false)
+
+  const handleToggleIndentation = () => {
+    setEditorPrefs((prev) => {
+      const next = { ...prev, tabSize: prev.tabSize === 4 ? 2 : 4 }
+      localStorage.setItem('omnidev_editor_prefs', JSON.stringify(next))
+      return next
+    })
+  }
+
+  const handleFormatActiveDocument = () => {
+    if (editorRef.current) {
+      editorRef.current.getAction?.('editor.action.formatDocument')?.run()
+      editorRef.current.focus?.()
+    }
+  }
   const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings'>(() => {
     const saved = localStorage.getItem('omnidev_show_welcome')
     return saved === null || saved === 'true' ? 'welcome' : 'file'
@@ -983,180 +1011,35 @@ export default function App() {
       >
         {/* FULL-BLEED VS CODE ACTIVITY BAR (48px) */}
         {showActivityBar && !zenMode && (
-          <div
-            className={`w-12 flex flex-col justify-between items-center py-2 shrink-0 select-none z-10 ${
-              sidebarPosition === 'right' ? 'border-l' : 'border-r'
-            }`}
-            style={{ backgroundColor: theme.activityBarBg, borderColor: theme.borderColor }}
-          >
-          {/* Top Activity Icons */}
-          <div className="flex flex-col space-y-3">
-            <button
-              onClick={() => {
-                if (activeActivity === 'files') setShowLeftSidebar(!showLeftSidebar)
-                else {
-                  setActiveActivity('files')
-                  setShowLeftSidebar(true)
-                }
-              }}
-              title="Explorer"
-              className={`p-2 rounded relative ${
-                activeActivity === 'files' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {activeActivity === 'files' && showLeftSidebar && (
-                <span
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
-                  style={{ backgroundColor: theme.accentColor }}
-                />
-              )}
-              <Files className="w-5 h-5" />
-            </button>
-
-            <button
-              onClick={() => {
-                if (activeActivity === 'search') setShowLeftSidebar(!showLeftSidebar)
-                else {
-                  setActiveActivity('search')
-                  setShowLeftSidebar(true)
-                }
-              }}
-              title="Search"
-              className={`p-2 rounded relative ${
-                activeActivity === 'search' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {activeActivity === 'search' && showLeftSidebar && (
-                <span
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
-                  style={{ backgroundColor: theme.accentColor }}
-                />
-              )}
-              <Search className="w-5 h-5" />
-            </button>
-
-            <button
-              onClick={() => {
-                if (activeActivity === 'git') setShowLeftSidebar(!showLeftSidebar)
-                else {
-                  setActiveActivity('git')
-                  setShowLeftSidebar(true)
-                }
-              }}
-              title="Source Control / GitLens"
-              className={`p-2 rounded relative ${
-                activeActivity === 'git' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {activeActivity === 'git' && showLeftSidebar && (
-                <span
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
-                  style={{ backgroundColor: theme.accentColor }}
-                />
-              )}
-              <GitBranch className="w-[18px] h-[18px]" strokeWidth={1.65} />
-              {gitStatus.modified > 0 && (
-                <span
-                  className="absolute bottom-0.5 right-0.5 min-w-[14px] h-[14px] px-1 flex items-center justify-center rounded text-[9px] font-mono tabular-nums font-semibold bg-zinc-700 text-zinc-100 border border-black/40"
-                >
-                  {gitStatus.modified}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => {
-                if (activeActivity === 'debug') setShowLeftSidebar(!showLeftSidebar)
-                else {
-                  setActiveActivity('debug')
-                  setShowLeftSidebar(true)
-                }
-              }}
-              title="Run and Debug"
-              className={`p-2 rounded relative ${
-                activeActivity === 'debug' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {activeActivity === 'debug' && showLeftSidebar && (
-                <span
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
-                  style={{ backgroundColor: theme.accentColor }}
-                />
-              )}
-              <Bug className="w-[18px] h-[18px]" strokeWidth={1.65} />
-            </button>
-
-            <button
-              onClick={() => {
-                if (activeActivity === 'docker') setShowLeftSidebar(!showLeftSidebar)
-                else {
-                  setActiveActivity('docker')
-                  setShowLeftSidebar(true)
-                }
-              }}
-              title="Containers / Docker"
-              className={`p-2 rounded relative ${
-                activeActivity === 'docker' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {activeActivity === 'docker' && showLeftSidebar && (
-                <span
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
-                  style={{ backgroundColor: theme.accentColor }}
-                />
-              )}
-              <Container className="w-5 h-5" />
-            </button>
-
-            <button
-              onClick={() => {
-                if (activeActivity === 'extensions') setShowLeftSidebar(!showLeftSidebar)
-                else {
-                  setActiveActivity('extensions')
-                  setShowLeftSidebar(true)
-                }
-              }}
-              title="Extensions (GitLens, Docker, Themes, Live Server)"
-              className={`p-2 rounded relative ${
-                activeActivity === 'extensions' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              {activeActivity === 'extensions' && showLeftSidebar && (
-                <span
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
-                  style={{ backgroundColor: theme.accentColor }}
-                />
-              )}
-              <Blocks className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Bottom Settings Icon + Update Indicator Badge (VS Code style) */}
-          <button
-            onClick={() => {
-              if (updateState.status === 'available' || updateState.status === 'ready') {
-                setShowUpdateToast((s) => !s)
-              } else {
-                setIsSettingsOpen(true)
-              }
-            }}
-            title={
+          <ActivityBar
+            theme={theme}
+            sidebarPosition={sidebarPosition}
+            activeActivity={activeActivity}
+            showLeftSidebar={showLeftSidebar}
+            gitModifiedCount={gitStatus.modified}
+            updateBadgeAvailable={updateState.status === 'available' || updateState.status === 'ready'}
+            updateTitle={
               updateState.status === 'ready'
                 ? `Restart to Update (v${updateState.latestVersion})`
                 : updateState.status === 'available'
                 ? `Update Available (v${updateState.latestVersion})`
                 : 'Settings'
             }
-            className="p-2 text-zinc-400 hover:text-zinc-100 relative transition-colors"
-          >
-            <Settings className="w-[18px] h-[18px]" strokeWidth={1.65} />
-            {(updateState.status === 'available' || updateState.status === 'ready') && (
-              <span className="absolute bottom-1 right-1 min-w-[14px] h-[14px] px-1 flex items-center justify-center rounded-full text-[9px] font-semibold bg-[#4c8bf5] text-white">
-                1
-              </span>
-            )}
-          </button>
-          </div>
+            onSelectActivity={(tab) => {
+              if (activeActivity === tab) setShowLeftSidebar(!showLeftSidebar)
+              else {
+                setActiveActivity(tab)
+                setShowLeftSidebar(true)
+              }
+            }}
+            onClickSettings={() => {
+              if (updateState.status === 'available' || updateState.status === 'ready') {
+                setShowUpdateToast((s) => !s)
+              } else {
+                setIsSettingsOpen(true)
+              }
+            }}
+          />
         )}
 
         {/* Resizable Panel Layout: Curved-Edge Panels */}
@@ -1731,35 +1614,6 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* VS Code Breadcrumbs Bar */}
-                  {activeEditorView === 'file' && activeFilePath && (
-                    <div
-                      className="h-6 border-b px-3 flex items-center space-x-1 text-[11px] text-zinc-400 overflow-x-auto no-scrollbar shrink-0 select-none"
-                      style={{ backgroundColor: theme.editorBg, borderColor: theme.borderColor }}
-                    >
-                      {(projectPath && activeFilePath.startsWith(projectPath)
-                        ? activeFilePath.slice(projectPath.length).replace(/^\/+/, '')
-                        : activeFilePath
-                      )
-                        .split('/')
-                        .filter(Boolean)
-                        .map((seg, idx, arr) => (
-                          <React.Fragment key={`${seg}-${idx}`}>
-                            {idx > 0 && <ChevronRight className="w-3 h-3 text-zinc-600 shrink-0" />}
-                            <span
-                              className={
-                                idx === arr.length - 1
-                                  ? 'text-zinc-200 font-medium truncate'
-                                  : 'text-zinc-400 hover:text-zinc-200 truncate'
-                              }
-                            >
-                              {seg}
-                            </span>
-                          </React.Fragment>
-                        ))}
-                    </div>
-                  )}
-
                   {/* Monaco Editor / Welcome / Extension Detail Canvas */}
                   <div
                     className="flex-1 w-full overflow-hidden transition-colors duration-200"
@@ -1824,7 +1678,7 @@ export default function App() {
                         }}
                       />
                     ) : activeEditorView === 'welcome' && showWelcomeTab ? (
-                      <WelcomePage
+                      <WelcomeTab
                         recentFolders={recentFolders}
                         showOnStartup={showWelcomeOnStartup}
                         onToggleShowOnStartup={(val) => {
@@ -1855,169 +1709,35 @@ export default function App() {
                         }}
                         onWalkthroughAction={handleWalkthroughAction}
                         themeName={theme.name}
+                        editorBg={theme.editorBg}
                       />
-                    ) : activeFilePath ? (
-                      splitFilePath ? (
-                        <Group orientation="horizontal" className="h-full w-full">
-                          <Panel defaultSize="50%" minSize="25%" className="h-full overflow-hidden">
-                            <Editor
-                              height="100%"
-                              path={activeFilePath}
-                              value={fileContents[activeFilePath] || ''}
-                              onChange={(value) => {
-                                setFileContents((prev) => ({ ...prev, [activeFilePath]: value || '' }))
-                              }}
-                              theme={selectedTheme}
-                              onValidate={(markers) => handleEditorValidate(activeFilePath, markers)}
-                              beforeMount={(m) => {
-                                registerAllThemes(m)
-                                applyMonacoTheme(m, selectedTheme)
-                              }}
-                              onMount={(editor) => {
-                                editorRef.current = editor
-                                editor.onDidChangeCursorPosition((ev) => {
-                                  setCursorPos({ line: ev.position.lineNumber, column: ev.position.column })
-                                })
-                                if (pendingJumpRef.current && pendingJumpRef.current.filePath === activeFilePath) {
-                                  const { line, column } = pendingJumpRef.current
-                                  editor.revealPositionInCenter({ lineNumber: line, column })
-                                  editor.setPosition({ lineNumber: line, column })
-                                  editor.focus()
-                                  pendingJumpRef.current = null
-                                }
-                              }}
-                              options={{
-                                fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-                                fontSize: 13,
-                                automaticLayout: true,
-                                minimap: { enabled: true },
-                                scrollBeyondLastLine: false,
-                                padding: { top: 8 }
-                              }}
-                            />
-                          </Panel>
-                          <Separator className="w-[3px] bg-white/[0.06] hover:bg-[#0078d4]/60 transition-colors cursor-col-resize select-none" />
-                          <Panel defaultSize="50%" minSize="25%" className="h-full flex flex-col overflow-hidden">
-                            <div
-                              className="h-7 border-b px-2.5 flex items-center justify-between text-[11px] shrink-0"
-                              style={{ backgroundColor: theme.tabsBg, borderColor: theme.borderColor }}
-                            >
-                              <div className="flex items-center space-x-2 min-w-0">
-                                <span className="text-zinc-200 font-medium truncate">
-                                  {splitFilePath.split('/').pop()}
-                                </span>
-                                {openTabs.length > 1 && (
-                                  <select
-                                    value={splitFilePath}
-                                    onChange={(e) => setSplitFilePath(e.target.value)}
-                                    className="bg-black/30 border border-white/[0.08] rounded px-1.5 py-0.5 text-[10.5px] text-zinc-300 outline-none max-w-[140px]"
-                                    title="Switch split editor file"
-                                  >
-                                    {openTabs.map((t) => (
-                                      <option key={t} value={t} className="bg-[#181818] text-zinc-200">
-                                        {t.split('/').pop()}
-                                      </option>
-                                    ))}
-                                  </select>
-                                )}
-                              </div>
-                              <button
-                                onClick={() => setSplitFilePath(null)}
-                                title="Close Split Editor"
-                                className="p-0.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08]"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                            <div className="flex-1 overflow-hidden">
-                              <Editor
-                                height="100%"
-                                path={`split://${splitFilePath}`}
-                                value={fileContents[splitFilePath] || ''}
-                                onChange={(value) => {
-                                  setFileContents((prev) => ({ ...prev, [splitFilePath]: value || '' }))
-                                }}
-                                theme={selectedTheme}
-                                beforeMount={(m) => {
-                                  registerAllThemes(m)
-                                  applyMonacoTheme(m, selectedTheme)
-                                }}
-                                options={{
-                                  fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-                                  fontSize: 13,
-                                  automaticLayout: true,
-                                  minimap: { enabled: false },
-                                  scrollBeyondLastLine: false,
-                                  padding: { top: 8 }
-                                }}
-                              />
-                            </div>
-                          </Panel>
-                        </Group>
-                      ) : (
-                        <Editor
-                          height="100%"
-                          path={activeFilePath}
-                          value={fileContents[activeFilePath] || ''}
-                            onChange={(value) => {
-                              setFileContents((prev) => ({ ...prev, [activeFilePath]: value || '' }))
-                              setDirtyFiles((prev) => ({ ...prev, [activeFilePath]: true }))
-                            }}
-                            theme={selectedTheme}
-                            onValidate={(markers) => handleEditorValidate(activeFilePath, markers)}
-                            beforeMount={(m) => {
-                              registerAllThemes(m)
-                              applyMonacoTheme(m, selectedTheme)
-                            }}
-                            onMount={(editor) => {
-                              editorRef.current = editor
-                              editor.onDidChangeCursorPosition((ev) => {
-                                setCursorPos({ line: ev.position.lineNumber, column: ev.position.column })
-                              })
-                              if (pendingJumpRef.current && pendingJumpRef.current.filePath === activeFilePath) {
-                                const { line, column } = pendingJumpRef.current
-                                editor.revealPositionInCenter({ lineNumber: line, column })
-                                editor.setPosition({ lineNumber: line, column })
-                                editor.focus()
-                                pendingJumpRef.current = null
-                              }
-                            }}
-                            options={{
-                              fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-                              fontSize: editorPrefs.fontSize,
-                              tabSize: editorPrefs.tabSize,
-                              wordWrap: editorPrefs.wordWrap,
-                              lineNumbers: editorPrefs.lineNumbers,
-                              cursorStyle: editorPrefs.cursorStyle,
-                              automaticLayout: true,
-                              minimap: { enabled: editorPrefs.minimap },
-                              scrollBeyondLastLine: false,
-                              padding: { top: 10 }
-                            }}
-                        />
-                      )
                     ) : (
-                      <div
-                        className="h-full flex flex-col items-center justify-center space-y-3 select-none"
-                        style={{ backgroundColor: theme.editorBg }}
-                      >
-                        <Layers className="w-8 h-8 text-gray-500/70" />
-                        <p className="text-xs text-gray-400">Select or create a file in Explorer to start coding</p>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-[11px] px-2 py-0.5 rounded bg-black/30 text-gray-300 border border-white/10">
-                            Theme: {theme.name}
-                          </span>
-                          <button
-                            onClick={() => {
-                              setShowWelcomeTab(true)
-                              setActiveEditorView('welcome')
-                            }}
-                            className="text-[11px] px-2.5 py-0.5 rounded bg-[#007acc]/80 hover:bg-[#007acc] text-white"
-                          >
-                            Open Welcome Page
-                          </button>
-                        </div>
-                      </div>
+                      <EditorPane
+                        theme={theme}
+                        selectedTheme={selectedTheme}
+                        projectPath={projectPath}
+                        activeFilePath={activeFilePath}
+                        splitFilePath={splitFilePath}
+                        openTabs={openTabs}
+                        fileContents={fileContents}
+                        editorPrefs={editorPrefs}
+                        autocompleteEnabled={autocompleteEnabled}
+                        editorRef={editorRef}
+                        pendingJumpRef={pendingJumpRef}
+                        onChangeFileContent={(filePath, value, markDirty) => {
+                          setFileContents((prev) => ({ ...prev, [filePath]: value }))
+                          if (markDirty) {
+                            setDirtyFiles((prev) => ({ ...prev, [filePath]: true }))
+                          }
+                        }}
+                        onValidate={handleEditorValidate}
+                        onCursorPositionChange={setCursorPos}
+                        onChangeSplitFile={setSplitFilePath}
+                        onOpenWelcome={() => {
+                          setShowWelcomeTab(true)
+                          setActiveEditorView('welcome')
+                        }}
+                      />
                     )}
                   </div>
                 </Panel>
@@ -2176,119 +1896,94 @@ export default function App() {
         </button>
       )}
 
-      {/* 3. QUIET PRECISION BOTTOM STATUS BAR */}
+      {/* 3. FULL VS CODE-STYLE BOTTOM STATUS BAR (22px) */}
       {showStatusBar && !zenMode && (
-      <div
-        className="h-6 border-t flex items-center justify-between px-3 text-[11px] select-none shrink-0 text-zinc-400 tabular-nums"
-        style={{ backgroundColor: theme.statusBarBg, borderColor: theme.borderColor }}
-      >
-        {/* Left Status Bar Items */}
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={() => {
-              setShowWelcomeTab(true)
-              setActiveEditorView('welcome')
-            }}
-            className="flex items-center space-x-1.5 pr-2.5 h-6 border-r border-white/[0.06] text-zinc-300 font-medium hover:text-white transition-colors"
-            title="Open Start Page & Guides"
-          >
-            <Code2 className="w-3 h-3 text-zinc-400" />
-            <span>OmniDev</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setActiveActivity('git')
-              setShowLeftSidebar(true)
-            }}
-            className="flex items-center space-x-1 hover:text-zinc-200 transition-colors"
-            title="Open Source Control"
-          >
-            <GitBranch className="w-3 h-3 text-zinc-400" />
-            <span>{gitStatus.branch}</span>
-            {gitStatus.modified > 0 && (
-              <span className="text-zinc-500">*{gitStatus.modified}</span>
-            )}
-          </button>
-
-          <button
-            onClick={() => {
-              setShowTerminal(true)
-              setActiveBottomTab('problems')
-            }}
-            className="hidden sm:flex items-center space-x-2 text-gray-400 hover:text-zinc-100 transition-colors"
-            title="Show Problems"
-          >
-            <span className={`flex items-center space-x-1 ${problems.some((p) => p.severity === 'error') ? 'text-red-400' : ''}`}>
-              <AlertCircle className="w-3 h-3" />
-              <span>{problems.filter((p) => p.severity === 'error').length}</span>
-            </span>
-            <span className={`flex items-center space-x-1 ${problems.some((p) => p.severity === 'warning') ? 'text-amber-400' : ''}`}>
-              <AlertTriangle className="w-3 h-3" />
-              <span>{problems.filter((p) => p.severity === 'warning').length}</span>
-            </span>
-          </button>
-        </div>
-
-        {/* Right Status Bar Items */}
-        <div className="flex items-center space-x-3 text-gray-400">
-          {detectedUrl && (
-            <button
-              onClick={() => {
+        <StatusBar
+          theme={theme}
+          gitBranch={gitStatus.branch}
+          gitModifiedCount={gitStatus.modified}
+          isGitSyncing={isPushing}
+          errorCount={problems.filter((p) => p.severity === 'error').length}
+          warningCount={problems.filter((p) => p.severity === 'warning').length}
+          hasActiveFile={activeEditorView === 'file' && Boolean(activeFilePath)}
+          cursorPos={cursorPos}
+          tabSize={editorPrefs.tabSize}
+          eol={eol}
+          languageDisplay={activeFilePath ? getLanguageDisplay(activeFilePath) : 'Plain Text'}
+          liveServerUrl={detectedUrl}
+          liveServerActive={liveServerActive}
+          autocompleteEnabled={autocompleteEnabled}
+          sandboxEnabled={sandboxEnabled}
+          aiModelLabel="Local MLX / AI Ready"
+          updateStatus={updateState.status}
+          updatePercent={updateState.percent}
+          updateLatestVersion={updateState.latestVersion}
+          hasNotifications={updateState.status === 'available' || updateState.status === 'ready'}
+          onClickRemoteIndicator={() => {
+            setShowWelcomeTab(true)
+            setActiveEditorView('welcome')
+          }}
+          onClickGitBranch={() => {
+            setActiveActivity('git')
+            setShowLeftSidebar(true)
+          }}
+          onSyncGit={handleGitPush}
+          onClickProblems={() => {
+            setShowTerminal(true)
+            setActiveBottomTab('problems')
+          }}
+          onClickCursorPos={() => {
+            if (editorRef.current) {
+              editorRef.current.focus?.()
+              editorRef.current.getAction?.('editor.action.gotoLine')?.run()
+            } else {
+              setCommandPalette({ isOpen: true, mode: 'files' })
+            }
+          }}
+          onToggleIndentation={handleToggleIndentation}
+          onToggleEol={() => setEol((prev) => (prev === 'LF' ? 'CRLF' : 'LF'))}
+          onClickLanguageMode={() => setCommandPalette({ isOpen: true, mode: 'commands' })}
+          onFormatDocument={handleFormatActiveDocument}
+          onToggleLiveServer={() => {
+            setLiveServerActive((prev) => {
+              const next = !prev
+              if (next) {
                 setShowRightPane(true)
                 setRightTab('preview')
-              }}
-              className="flex items-center space-x-1 text-emerald-400 hover:text-emerald-300"
-              title={`Open ${detectedUrl} in Live Preview`}
-            >
-              <Radio className="w-3 h-3 animate-pulse" />
-              <span>Go Live ({detectedUrl.split(':').pop()})</span>
-            </button>
-          )}
-
-          {activeEditorView === 'file' && activeFilePath && (
-            <>
-              <span className="hidden sm:inline text-zinc-300">
-                Ln {cursorPos.line}, Col {cursorPos.column}
-              </span>
-              <span className="hidden lg:inline">Spaces: 2</span>
-              <span className="hidden md:inline">UTF-8</span>
-              <span className="hidden lg:inline">LF</span>
-              <span className="text-gray-300">{getLanguageDisplay(activeFilePath)}</span>
-            </>
-          )}
-
-          <button
-            onClick={() => handleCheckForUpdates(true)}
-            className={`flex items-center space-x-1 transition-colors font-mono text-[10.5px] ${
-              updateState.status === 'ready' || updateState.status === 'available'
-                ? 'text-sky-400 hover:text-sky-300'
-                : 'text-zinc-500 hover:text-zinc-200'
-            }`}
-            title="Check for Updates (VS Code / Antigravity Updater)"
-          >
-            <RotateCw className={`w-3 h-3 ${updateState.status === 'checking' ? 'animate-spin' : ''}`} />
-            <span>
-              {updateState.status === 'ready'
-                ? `Restart to Update (v${updateState.latestVersion})`
-                : updateState.status === 'available'
-                ? `Update v${updateState.latestVersion}`
-                : updateState.status === 'downloading'
-                ? `Updating ${updateState.percent}%`
-                : `v${appVersion}`}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setCommandPalette({ isOpen: true, mode: 'commands' })}
-            className="flex items-center space-x-1 hover:text-zinc-200 transition-colors"
-            title="Open Command Palette (⌘⇧P)"
-          >
-            <Palette className="w-3 h-3 text-zinc-400" />
-            <span>{theme.name}</span>
-          </button>
-        </div>
-      </div>
+              }
+              return next
+            })
+          }}
+          onToggleAutocomplete={() => {
+            setAutocompleteEnabled((prev) => {
+              const next = !prev
+              localStorage.setItem('omnidev_autocomplete_enabled', String(next))
+              return next
+            })
+          }}
+          onToggleSandbox={() => {
+            setSandboxEnabled((prev) => {
+              const next = !prev
+              localStorage.setItem('omnidev_sandbox_enabled', String(next))
+              return next
+            })
+          }}
+          onClickAiModel={() => {
+            if (updateState.status === 'available' || updateState.status === 'ready') {
+              setShowUpdateToast((s) => !s)
+            } else {
+              setShowRightPane(true)
+              setRightTab('chat')
+            }
+          }}
+          onClickNotifications={() => {
+            if (updateState.status === 'idle' || updateState.status === 'up_to_date') {
+              handleCheckForUpdates(true)
+            } else {
+              setShowUpdateToast((s) => !s)
+            }
+          }}
+        />
       )}
 
       {/* VS CODE / ANTIGRAVITY FLOATING UPDATE NOTIFICATION */}
