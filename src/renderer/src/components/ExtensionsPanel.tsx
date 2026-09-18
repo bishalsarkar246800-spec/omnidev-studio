@@ -450,20 +450,20 @@ export const ExtensionsPanel: React.FC<{
         onClick={() => onSelectExtension?.(ext)}
         className="group relative flex items-start space-x-2.5 px-3 py-2 hover:bg-white/[0.06] cursor-pointer transition-colors border-b border-white/[0.03]"
       >
-        {/* Extension Artwork Icon — clean unobstructed official VS Code logo */}
-        <div className="relative w-9 h-9 shrink-0 mt-0.5">
+        {/* Extension Artwork Icon — clean unobstructed 42px official VS Code logo */}
+        <div className="relative w-[42px] h-[42px] shrink-0 mt-0.5">
 
           {ext.iconUrl ? (
             <img
               src={ext.iconUrl}
               alt={ext.name}
-              className={`w-9 h-9 rounded object-contain bg-white/[0.03] p-0.5 ${
+              className={`w-[42px] h-[42px] rounded object-contain bg-white/[0.03] p-0.5 ${
                 isDisabled ? 'opacity-45 grayscale' : ''
               }`}
             />
           ) : (
             <div
-              className={`w-9 h-9 rounded flex items-center justify-center font-bold text-[11px] text-white shadow-inner ${
+              className={`w-[42px] h-[42px] rounded flex items-center justify-center font-bold text-[12px] text-white ${
                 isDisabled ? 'opacity-45' : ''
               }`}
               style={{ backgroundColor: fallback.bg }}
@@ -554,7 +554,7 @@ export const ExtensionsPanel: React.FC<{
               ) : (
                 <button
                   onClick={() => handleInstallExtension(ext)}
-                  className="px-2 py-0.5 rounded-[2px] bg-[#007acc] hover:bg-[#0062a3] text-white text-[10.5px] font-medium transition-colors"
+                  className="px-2 py-0.5 rounded-[2px] bg-[#0078d4] hover:bg-[#1084d8] text-white text-[11px] font-medium transition-colors"
                 >
                   Install
                 </button>
@@ -596,8 +596,8 @@ export const ExtensionsPanel: React.FC<{
   return (
     <div className="flex flex-col h-full w-full select-none text-[#cccccc] font-sans text-xs overflow-hidden">
       {/* 1. VS Code Header */}
-      <div className="px-3 py-2 flex items-center justify-between border-b border-white/[0.06] shrink-0">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#bbbbbb]">
+      <div className="px-3 py-1.5 flex items-center justify-between border-b border-[#2b2b2b] shrink-0">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#cccccc]">
           Extensions
         </span>
         <div className="flex items-center space-x-1 text-gray-400">
@@ -626,8 +626,8 @@ export const ExtensionsPanel: React.FC<{
       </div>
 
       {/* 2. Search Input with Inline Clear + Filter Presets */}
-      <div className="p-2 border-b border-white/[0.06] shrink-0 relative">
-        <div className="flex items-center bg-[#252526] border border-[#3c3c3c] focus-within:border-[#0078d4] rounded-md px-2 py-1 space-x-1">
+      <div className="p-2 border-b border-[#2b2b2b] shrink-0 relative">
+        <div className="flex items-center bg-[#252526] border border-[#3c3c3c] focus-within:border-[#0078d4] rounded-[4px] px-2 py-1 space-x-1">
           <input
             type="text"
             value={search}
