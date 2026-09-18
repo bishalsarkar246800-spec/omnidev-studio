@@ -273,12 +273,13 @@ export function registerAllThemes(monaco: Monaco) {
       colors: {
         'editor.background': '#1f1f1f',
         'editor.foreground': '#cccccc',
-        'editor.lineHighlightBackground': '#2a2d2e',
+        'editor.lineHighlightBackground': '#282828',
+        'editor.lineHighlightBorder': '#2b2b2b',
         'editor.selectionBackground': '#264f78',
         'editorLineNumber.foreground': '#6e7681',
         'editorLineNumber.activeForeground': '#cccccc',
         'editorIndentGuide.background1': '#404040',
-        'editorCursor.foreground': '#aeafad'
+        'editorCursor.foreground': '#ffffff'
       }
     })
   } catch (e) {
