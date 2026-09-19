@@ -3,7 +3,7 @@ import { setupApplicationMenu, type MenuAction } from './menu'
 import { join } from 'path'
 import * as fs from 'fs'
 import * as path from 'path'
-import { exec, execFileSync, execSync, spawn } from 'child_process'
+import { exec, execFile, execFileSync, execSync, spawn } from 'child_process'
 import * as https from 'https'
 import * as http from 'http'
 import * as os from 'os'
@@ -1277,42 +1277,294 @@ ipcMain.handle('extensions:installVsix', async (event) => {
   }
 })
 
-ipcMain.handle('extensions:searchMarketplace', async (_event, query: string) => {
-  const q = (query || '').trim()
-  if (!q) return { items: [], offline: false }
-  try {
-    const res = await fetchJsonOrHead(
-      `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=20`,
-      'GET'
+const VSCODE_MARKETPLACE_API =
+  'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery'
+
+async function queryVsCodeMarketplace(bodyObj: any): Promise<any> {
+  const payload = JSON.stringify(bodyObj)
+  if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
+    const out = await execFileAsync(
+      '/usr/bin/curl',
+      [
+        '-sS',
+        '--ipv4',
+        '--connect-timeout', '8',
+        '--max-time', '15',
+        '-X', 'POST',
+        '-H', 'Content-Type: application/json',
+        '-H', 'Accept: application/json;api-version=3.0-preview.1',
+        '-d', payload,
+        VSCODE_MARKETPLACE_API
+      ],
+      16000
     )
-    if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
-    const data: any = JSON.parse(res.body)
-    const items = (data.extensions || []).map((ext: any) => {
-      const id = `${ext.namespace}.${ext.name}`
-      const pubLower = (ext.namespace || '').toLowerCase()
-      return {
-        id,
-        name: ext.displayName || ext.name,
-        publisher: PUBLISHER_DISPLAY[pubLower] || ext.namespace,
-        publisherId: ext.namespace,
-        verified: ext.verified === true || VERIFIED_PUBLISHERS.has(pubLower),
-        description: ext.description || '',
-        version: ext.version || '1.0.0',
-        categories: ext.categories || ['Other'],
-        iconUrl: ext.files?.icon || null,
-        downloadCount: ext.downloadCount || 0,
-        rating: ext.averageRating || 4.5,
-        packCount: 0,
-        source: 'open-vsx'
-      }
+    return JSON.parse(out)
+  }
+  const res = await fetch(VSCODE_MARKETPLACE_API, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json;api-version=3.0-preview.1'
+    },
+    body: payload
+  })
+  if (!res.ok) throw new Error(`Marketplace HTTP ${res.status}`)
+  return res.json()
+}
+
+async function fetchTextUrl(urlStr: string): Promise<string> {
+  if (!urlStr) return ''
+  try {
+    if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
+      return await execFileAsync(
+        '/usr/bin/curl',
+        ['-fsSL', '--ipv4', '--connect-timeout', '8', '--max-time', '12', urlStr],
+        13000
+      )
+    }
+    const r = await fetchJsonOrHead(urlStr, 'GET')
+    return r.status === 200 ? r.body : ''
+  } catch {
+    return ''
+  }
+}
+
+function mapMarketplaceExtension(ext: any) {
+  const pub = ext.publisher || {}
+  const ver = (ext.versions && ext.versions[0]) || {}
+  const files: any[] = ver.files || []
+  const stats: any[] = ext.statistics || []
+  const getStat = (name: string) => stats.find((s) => s.statisticName === name)?.value || 0
+  const getFile = (type: string) => files.find((f) => f.assetType === type)?.source || null
+  const id = `${pub.publisherName}.${ext.extensionName}`
+  const domain = (pub.domain || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+
+  return {
+    id,
+    name: ext.displayName || ext.extensionName,
+    publisher: pub.displayName || pub.publisherName || 'Community',
+    publisherId: pub.publisherName || '',
+    publisherDomain: domain || null,
+    verified: Boolean(pub.isDomainVerified) || VERIFIED_PUBLISHERS.has((pub.publisherName || '').toLowerCase()),
+    description: ext.shortDescription || '',
+    version: ver.version || '1.0.0',
+    categories: ext.categories || ['Other'],
+    tags: ext.tags || [],
+    iconUrl:
+      getFile('Microsoft.VisualStudio.Services.Icons.Default') ||
+      getFile('Microsoft.VisualStudio.Services.Icons.Small') ||
+      null,
+    downloadCount: Math.round(getStat('install')),
+    rating: Number(getStat('averagerating') || 0),
+    reviewCount: Math.round(getStat('ratingcount')),
+    publishedDate: ext.publishedDate || '',
+    lastUpdated: ext.lastUpdated || ver.lastUpdated || '',
+    packCount: 0,
+    source: 'vscode-marketplace'
+  }
+}
+
+ipcMain.handle('extensions:listPopular', async () => {
+  try {
+    const data = await queryVsCodeMarketplace({
+      filters: [
+        {
+          criteria: [{ filterType: 8, value: 'Microsoft.VisualStudio.Code' }],
+          pageNumber: 1,
+          pageSize: 20,
+          sortBy: 4, // InstallCount
+          sortOrder: 0
+        }
+      ],
+      flags: 914
     })
-    return { items, offline: false }
+    const exts = data?.results?.[0]?.extensions || []
+    return { items: exts.map(mapMarketplaceExtension), offline: false }
   } catch {
     return { items: [], offline: true }
   }
 })
 
+ipcMain.handle('extensions:searchMarketplace', async (_event, query: string) => {
+  const q = (query || '').trim()
+  if (!q) return { items: [], offline: false }
+  try {
+    const data = await queryVsCodeMarketplace({
+      filters: [
+        {
+          criteria: [
+            { filterType: 8, value: 'Microsoft.VisualStudio.Code' },
+            { filterType: 10, value: q }
+          ],
+          pageNumber: 1,
+          pageSize: 24,
+          sortBy: 0,
+          sortOrder: 0
+        }
+      ],
+      flags: 914
+    })
+    const exts = data?.results?.[0]?.extensions || []
+    return { items: exts.map(mapMarketplaceExtension), offline: false }
+  } catch {
+    // Fallback to Open-VSX if Microsoft Marketplace unreachable
+    try {
+      const res = await fetchJsonOrHead(
+        `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=20`,
+        'GET'
+      )
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
+      const data: any = JSON.parse(res.body)
+      const items = (data.extensions || []).map((ext: any) => {
+        const id = `${ext.namespace}.${ext.name}`
+        const pubLower = (ext.namespace || '').toLowerCase()
+        return {
+          id,
+          name: ext.displayName || ext.name,
+          publisher: PUBLISHER_DISPLAY[pubLower] || ext.namespace,
+          publisherId: ext.namespace,
+          verified: ext.verified === true || VERIFIED_PUBLISHERS.has(pubLower),
+          description: ext.description || '',
+          version: ext.version || '1.0.0',
+          categories: ext.categories || ['Other'],
+          iconUrl: ext.files?.icon || null,
+          downloadCount: ext.downloadCount || 0,
+          rating: ext.averageRating || 4.5,
+          packCount: 0,
+          source: 'open-vsx'
+        }
+      })
+      return { items, offline: false }
+    } catch {
+      return { items: [], offline: true }
+    }
+  }
+})
+
 ipcMain.handle('extensions:getDetails', async (_event, extId: string) => {
+  if (!extId || !extId.includes('.')) return { ok: false, error: 'Invalid extension ID' }
+
+  // 1. Primary: Official Microsoft VS Code Marketplace Gallery API (exact icons, stats, README, Changelog, manifest)
+  try {
+    const data = await queryVsCodeMarketplace({
+      filters: [{ criteria: [{ filterType: 7, value: extId }] }],
+      flags: 914
+    })
+    const ext = data?.results?.[0]?.extensions?.[0]
+    if (ext) {
+      const mapped = mapMarketplaceExtension(ext)
+      const ver = (ext.versions && ext.versions[0]) || {}
+      const files: any[] = ver.files || []
+      const props: any[] = ver.properties || []
+      const getFile = (type: string) => files.find((f) => f.assetType === type)?.source || ''
+      const getProp = (key: string) => props.find((p) => p.key === key)?.value || ''
+
+      const readmeUrl = getFile('Microsoft.VisualStudio.Services.Content.Details')
+      const changelogUrl = getFile('Microsoft.VisualStudio.Services.Content.Changelog')
+      const manifestUrl = getFile('Microsoft.VisualStudio.Code.Manifest')
+
+      const [readme, changelog, manifestRaw] = await Promise.all([
+        fetchTextUrl(readmeUrl),
+        fetchTextUrl(changelogUrl),
+        fetchTextUrl(manifestUrl)
+      ])
+
+      const contributions: {
+        commands: { command: string; title: string; category?: string }[]
+        settings: { key: string; type?: string; default?: string; description?: string }[]
+        languages: { id: string; extensions: string[] }[]
+        keybindings: { command: string; key?: string; mac?: string }[]
+        themes: { label: string; uiTheme?: string }[]
+      } = { commands: [], settings: [], languages: [], keybindings: [], themes: [] }
+      let extensionDependencies: string[] = []
+      let extensionPack: string[] = []
+      let vscodeEngine = ''
+      let license = ''
+
+      if (manifestRaw) {
+        try {
+          const pkg = JSON.parse(manifestRaw)
+          const c = pkg.contributes || {}
+          if (Array.isArray(c.commands)) {
+            contributions.commands = c.commands.slice(0, 60).map((cmd: any) => ({
+              command: String(cmd.command || ''),
+              title: String(cmd.title || cmd.command || ''),
+              category: cmd.category ? String(cmd.category) : undefined
+            }))
+          }
+          const configs = Array.isArray(c.configuration) ? c.configuration : c.configuration ? [c.configuration] : []
+          for (const cfg of configs) {
+            if (cfg?.properties && typeof cfg.properties === 'object') {
+              for (const [k, v] of Object.entries<any>(cfg.properties)) {
+                if (contributions.settings.length >= 60) break
+                contributions.settings.push({
+                  key: k,
+                  type: Array.isArray(v?.type) ? v.type.join(' | ') : v?.type ? String(v.type) : undefined,
+                  default: v?.default !== undefined ? JSON.stringify(v.default) : undefined,
+                  description: String(v?.markdownDescription || v?.description || '')
+                })
+              }
+            }
+          }
+          if (Array.isArray(c.languages)) {
+            contributions.languages = c.languages.slice(0, 30).map((l: any) => ({
+              id: String(l.id || ''),
+              extensions: Array.isArray(l.extensions) ? l.extensions.slice(0, 8) : []
+            }))
+          }
+          if (Array.isArray(c.keybindings)) {
+            contributions.keybindings = c.keybindings.slice(0, 30).map((kb: any) => ({
+              command: String(kb.command || ''),
+              key: kb.key ? String(kb.key) : undefined,
+              mac: kb.mac ? String(kb.mac) : undefined
+            }))
+          }
+          if (Array.isArray(c.themes)) {
+            contributions.themes = c.themes.slice(0, 20).map((t: any) => ({
+              label: String(t.label || ''),
+              uiTheme: t.uiTheme ? String(t.uiTheme) : undefined
+            }))
+          }
+          if (Array.isArray(pkg.extensionDependencies)) extensionDependencies = pkg.extensionDependencies
+          if (Array.isArray(pkg.extensionPack)) extensionPack = pkg.extensionPack
+          if (pkg.engines?.vscode) vscodeEngine = String(pkg.engines.vscode)
+          if (pkg.license) license = String(pkg.license)
+        } catch {
+          // ignore malformed manifest
+        }
+      }
+
+      return {
+        ok: true,
+        iconUrl: mapped.iconUrl,
+        publisherDomain: mapped.publisherDomain,
+        verified: mapped.verified,
+        readme,
+        changelog,
+        description: mapped.description,
+        version: mapped.version,
+        license: license || getFile('Microsoft.VisualStudio.Services.Content.License') ? 'License' : '',
+        licenseUrl: getFile('Microsoft.VisualStudio.Services.Content.License') || '',
+        repository: getProp('Microsoft.VisualStudio.Services.Links.Source') || getProp('Microsoft.VisualStudio.Services.Links.GitHub') || '',
+        homepage: getProp('Microsoft.VisualStudio.Services.Links.Learn') || '',
+        bugs: getProp('Microsoft.VisualStudio.Services.Links.Support') || '',
+        publishedDate: mapped.publishedDate,
+        lastUpdated: mapped.lastUpdated,
+        downloadCount: mapped.downloadCount,
+        rating: mapped.rating,
+        reviewCount: mapped.reviewCount,
+        categories: mapped.categories,
+        tags: mapped.tags,
+        contributions,
+        extensionDependencies,
+        extensionPack,
+        vscodeEngine
+      }
+    }
+  } catch {
+    // fallback to Open-VSX below
+  }
+
   const parts = (extId || '').split('.')
   if (parts.length < 2) return { ok: false, error: 'Invalid extension ID' }
   const namespace = parts[0]
@@ -1324,79 +1576,8 @@ ipcMain.handle('extensions:getDetails', async (_event, extId: string) => {
     )
     if (res.status !== 200) return { ok: false, error: `HTTP ${res.status}` }
     const data: any = JSON.parse(res.body)
-    let readme = ''
-    let changelog = ''
-    let contributions: {
-      commands: { command: string; title: string; category?: string }[]
-      settings: { key: string; type?: string; default?: string; description?: string }[]
-      languages: { id: string; extensions: string[] }[]
-      keybindings: { command: string; key?: string; mac?: string }[]
-      themes: { label: string; uiTheme?: string }[]
-    } = { commands: [], settings: [], languages: [], keybindings: [], themes: [] }
-    let extensionDependencies: string[] = []
-    let extensionPack: string[] = []
-    let vscodeEngine = ''
-
-    const [readmeRes, changelogRes, manifestRes] = await Promise.all([
-      data.files?.readme ? fetchJsonOrHead(data.files.readme, 'GET').catch(() => null) : Promise.resolve(null),
-      data.files?.changelog ? fetchJsonOrHead(data.files.changelog, 'GET').catch(() => null) : Promise.resolve(null),
-      data.files?.manifest ? fetchJsonOrHead(data.files.manifest, 'GET').catch(() => null) : Promise.resolve(null)
-    ])
-
-    if (readmeRes && readmeRes.status === 200) readme = readmeRes.body
-    if (changelogRes && changelogRes.status === 200) changelog = changelogRes.body
-    if (manifestRes && manifestRes.status === 200) {
-      try {
-        const pkg = JSON.parse(manifestRes.body)
-        const c = pkg.contributes || {}
-        if (Array.isArray(c.commands)) {
-          contributions.commands = c.commands.slice(0, 60).map((cmd: any) => ({
-            command: String(cmd.command || ''),
-            title: String(cmd.title || cmd.command || ''),
-            category: cmd.category ? String(cmd.category) : undefined
-          }))
-        }
-        const configs = Array.isArray(c.configuration) ? c.configuration : c.configuration ? [c.configuration] : []
-        for (const cfg of configs) {
-          if (cfg?.properties && typeof cfg.properties === 'object') {
-            for (const [k, v] of Object.entries<any>(cfg.properties)) {
-              if (contributions.settings.length >= 60) break
-              contributions.settings.push({
-                key: k,
-                type: Array.isArray(v?.type) ? v.type.join(' | ') : v?.type ? String(v.type) : undefined,
-                default: v?.default !== undefined ? JSON.stringify(v.default) : undefined,
-                description: String(v?.markdownDescription || v?.description || '')
-              })
-            }
-          }
-        }
-        if (Array.isArray(c.languages)) {
-          contributions.languages = c.languages.slice(0, 30).map((l: any) => ({
-            id: String(l.id || ''),
-            extensions: Array.isArray(l.extensions) ? l.extensions.slice(0, 8) : []
-          }))
-        }
-        if (Array.isArray(c.keybindings)) {
-          contributions.keybindings = c.keybindings.slice(0, 30).map((kb: any) => ({
-            command: String(kb.command || ''),
-            key: kb.key ? String(kb.key) : undefined,
-            mac: kb.mac ? String(kb.mac) : undefined
-          }))
-        }
-        if (Array.isArray(c.themes)) {
-          contributions.themes = c.themes.slice(0, 20).map((t: any) => ({
-            label: String(t.label || ''),
-            uiTheme: t.uiTheme ? String(t.uiTheme) : undefined
-          }))
-        }
-        if (Array.isArray(pkg.extensionDependencies)) extensionDependencies = pkg.extensionDependencies
-        if (Array.isArray(pkg.extensionPack)) extensionPack = pkg.extensionPack
-        if (pkg.engines?.vscode) vscodeEngine = String(pkg.engines.vscode)
-      } catch {
-        // ignore malformed manifest
-      }
-    }
-
+    const readme = data.files?.readme ? await fetchTextUrl(data.files.readme) : ''
+    const changelog = data.files?.changelog ? await fetchTextUrl(data.files.changelog) : ''
     return {
       ok: true,
       iconUrl: data.files?.icon || null,
@@ -1413,11 +1594,7 @@ ipcMain.handle('extensions:getDetails', async (_event, extId: string) => {
       rating: data.averageRating || 0,
       reviewCount: data.reviewCount || 0,
       categories: data.categories || [],
-      tags: data.tags || [],
-      contributions,
-      extensionDependencies,
-      extensionPack,
-      vscodeEngine
+      tags: data.tags || []
     }
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Offline' }
@@ -1607,13 +1784,22 @@ function fetchJsonOrHead(
   })
 }
 
-function getRemoteContentLength(urlStr: string): number {
+function execFileAsync(file: string, args: string[], timeoutMs = 12000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, timeout: timeoutMs }, (err, stdout) => {
+      if (err) reject(err)
+      else resolve(stdout || '')
+    })
+  })
+}
+
+async function getRemoteContentLength(urlStr: string): Promise<number> {
   if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
     try {
-      const headers = execFileSync(
+      const headers = await execFileAsync(
         '/usr/bin/curl',
-        ['-sIL', '--ipv4', '--connect-timeout', '10', '--max-time', '15', urlStr],
-        { encoding: 'utf8', maxBuffer: 1024 * 1024 }
+        ['-sIL', '--ipv4', '--connect-timeout', '8', '--max-time', '12', urlStr],
+        13000
       )
       const matches = headers.match(/^content-length:\s*(\d+)/gim)
       if (matches && matches.length > 0) {
@@ -1628,17 +1814,16 @@ function getRemoteContentLength(urlStr: string): number {
   return 0
 }
 
-function downloadViaCurl(
+async function downloadViaCurl(
   urlStr: string,
   destPath: string,
   onProgress: (pct: number, detail?: string) => void
 ): Promise<void> {
+  if (!isTrustedUpdateUrl(urlStr)) {
+    throw new Error('Blocked untrusted update download origin.')
+  }
+  const totalBytes = await getRemoteContentLength(urlStr)
   return new Promise((resolve, reject) => {
-    if (!isTrustedUpdateUrl(urlStr)) {
-      reject(new Error('Blocked untrusted update download origin.'))
-      return
-    }
-    const totalBytes = getRemoteContentLength(urlStr)
     let maxPct = 0
     let lastBytes = 0
     let lastTime = Date.now()
@@ -1673,20 +1858,20 @@ function downloadViaCurl(
         lastBytes = currentBytes
         lastTime = now
 
-        const mbDone = (currentBytes / (1024 * 1024)).toFixed(1)
+        const mbDone = (currentBytes / (1024 * 1024)).toFixed(2)
         if (totalBytes > 0) {
           const rawPct = Math.min(99, Math.floor((currentBytes * 100) / totalBytes))
           if (rawPct > maxPct) maxPct = rawPct
-          const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1)
+          const mbTotal = (totalBytes / (1024 * 1024)).toFixed(2)
           onProgress(maxPct, `${mbDone}/${mbTotal} MB · ${speedMBs.toFixed(1)} MB/s`)
         } else {
-          if (maxPct < 95) maxPct = Math.min(95, maxPct + 1)
+          if (maxPct < 95) maxPct = Math.min(95, maxPct + 2)
           onProgress(maxPct, `${mbDone} MB · ${speedMBs.toFixed(1)} MB/s`)
         }
       } catch {
         // ignore transient stat race
       }
-    }, 350)
+    }, 250)
 
     const cleanup = () => clearInterval(pollTimer)
     curl.on('error', (err) => {
@@ -1830,14 +2015,14 @@ ipcMain.handle('app:getVersion', async () => {
   return app.getVersion()
 })
 
-function resolveLatestTagViaWebRedirect(repo: string): { tag: string; releaseUrl: string } | null {
+async function resolveLatestTagViaWebRedirect(repo: string): Promise<{ tag: string; releaseUrl: string } | null> {
   const latestUrl = `https://github.com/${repo}/releases/latest`
   if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
     try {
-      const headers = execFileSync(
+      const headers = await execFileAsync(
         '/usr/bin/curl',
-        ['-sI', '--ipv4', '--connect-timeout', '10', '--max-time', '15', latestUrl],
-        { encoding: 'utf8', maxBuffer: 1024 * 1024 }
+        ['-sI', '--ipv4', '--connect-timeout', '6', '--max-time', '10', latestUrl],
+        11000
       )
       const locMatch = headers.match(/^location:\s*(\S+)/im)
       if (locMatch && locMatch[1]) {
@@ -1860,9 +2045,9 @@ ipcMain.handle('app:checkUpdate', async () => {
   const bundlePath = detectCurrentBundlePath()
   let lastError: string | null = null
 
-  // 1. Primary path (rate-limit-free): resolve github.com/<repo>/releases/latest 302 redirect via IPv4 curl
+  // 1. Primary path (instant <500ms, async, rate-limit-free): resolve github.com/<repo>/releases/latest 302 redirect
   if (!overrideUrl) {
-    const redirected = resolveLatestTagViaWebRedirect(OMNIDEV_GITHUB_REPO)
+    const redirected = await resolveLatestTagViaWebRedirect(OMNIDEV_GITHUB_REPO)
     if (redirected) {
       const latestVersion = redirected.tag
       const baseDl = `https://github.com/${OMNIDEV_GITHUB_REPO}/releases/download/v${latestVersion}`
@@ -1871,12 +2056,9 @@ ipcMain.handle('app:checkUpdate', async () => {
       const dmgUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64.dmg`
       const winZipUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64.zip`
       const winSetupUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64-Setup.exe`
-      // Prefer tiny (~2 MB) app.asar fast-patch when published on the release; fall back to full archive
-      let directZipUrl =
-        process.platform === 'darwin' ? macZipUrl : process.platform === 'win32' ? winZipUrl : null
-      if (process.platform === 'darwin' && getRemoteContentLength(patchZipUrl) > 0) {
-        directZipUrl = patchZipUrl
-      }
+      // Prefer tiny (~456 KB) fast-patch ZIP on macOS; startUpdate automatically falls back to full macZipUrl if missing
+      const directZipUrl =
+        process.platform === 'darwin' ? patchZipUrl : process.platform === 'win32' ? winZipUrl : null
       return {
         ok: true,
         source: 'web-redirect',
@@ -2046,17 +2228,38 @@ ipcMain.handle('app:startUpdate', async (_event, downloadUrl: string, version: s
       const extractDir = join(tempDir, 'extracted')
       fs.mkdirSync(extractDir, { recursive: true })
 
-      await downloadTrustedFile(downloadUrl, archivePath, (pct, detail) => {
-        updaterState = {
-          ...updaterState,
-          status: 'downloading',
-          percent: Math.max(updaterState.percent, pct),
-          message: detail
-            ? `Downloading v${version} (${Math.max(updaterState.percent, pct)}% · ${detail})`
-            : `Downloading v${version} (${Math.max(updaterState.percent, pct)}%)...`
+      try {
+        await downloadTrustedFile(downloadUrl, archivePath, (pct, detail) => {
+          updaterState = {
+            ...updaterState,
+            status: 'downloading',
+            percent: Math.max(updaterState.percent, pct),
+            message: detail
+              ? `Downloading v${version} (${Math.max(updaterState.percent, pct)}% · ${detail})`
+              : `Downloading v${version} (${Math.max(updaterState.percent, pct)}%)...`
+          }
+          broadcastUpdaterState()
+        })
+      } catch (patchErr) {
+        // If fast-patch ZIP isn't on an older release, fall back seamlessly to the full macOS ZIP
+        if (process.platform === 'darwin' && downloadUrl.endsWith('-patch.zip')) {
+          if (fs.existsSync(archivePath)) fs.unlinkSync(archivePath)
+          const fallbackUrl = downloadUrl.replace(/-patch\.zip$/, '-arm64-mac.zip')
+          await downloadTrustedFile(fallbackUrl, archivePath, (pct, detail) => {
+            updaterState = {
+              ...updaterState,
+              status: 'downloading',
+              percent: Math.max(updaterState.percent, pct),
+              message: detail
+                ? `Downloading v${version} (${Math.max(updaterState.percent, pct)}% · ${detail})`
+                : `Downloading v${version} (${Math.max(updaterState.percent, pct)}%)...`
+            }
+            broadcastUpdaterState()
+          })
+        } else {
+          throw patchErr
         }
-        broadcastUpdaterState()
-      })
+      }
 
       updaterState = {
         ...updaterState,
@@ -2145,6 +2348,7 @@ ipcMain.handle('app:applyUpdateAndRestart', async () => {
       `PID=${process.pid}`,
       `OLD_APP=${JSON.stringify(currentBundle)}`,
       `NEW_TARGET=${JSON.stringify(updaterState.stagedTarget)}`,
+      `NEW_VERSION=${JSON.stringify(updaterState.version || '')}`,
       `TEMP_DIR=${JSON.stringify(updaterState.tempDir)}`,
       'for i in $(seq 1 60); do',
       '  kill -0 "$PID" 2>/dev/null || break',
@@ -2152,7 +2356,11 @@ ipcMain.handle('app:applyUpdateAndRestart', async () => {
       'done',
       ...(isAsarPatch
         ? [
-            'cp -f "$NEW_TARGET" "$OLD_APP/Contents/Resources/app.asar"'
+            'cp -f "$NEW_TARGET" "$OLD_APP/Contents/Resources/app.asar"',
+            'if [ -n "$NEW_VERSION" ]; then',
+            '  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $NEW_VERSION" "$OLD_APP/Contents/Info.plist" 2>/dev/null || true',
+            '  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEW_VERSION" "$OLD_APP/Contents/Info.plist" 2>/dev/null || true',
+            'fi'
           ]
         : [
             'rm -rf "$OLD_APP"',
