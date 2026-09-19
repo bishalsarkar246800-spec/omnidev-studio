@@ -35,7 +35,7 @@ export interface ThemeTokens {
 export const POPULAR_THEMES: ThemeTokens[] = [
   {
     id: 'vscode-dark-modern',
-    name: 'VS Code Dark Modern',
+    name: 'Dark Modern',
     isDark: true,
     activityBarBg: '#181818',
     sideBarBg: '#181818',
