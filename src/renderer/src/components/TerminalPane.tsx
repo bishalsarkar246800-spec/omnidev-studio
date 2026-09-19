@@ -144,22 +144,11 @@ export const TerminalPane: React.FC<{
 
   return (
     <div
-      className="flex flex-col h-full w-full border-t border-zinc-800/80"
+      className="flex flex-col h-full w-full"
       style={{ backgroundColor: bgColor }}
     >
-      {/* Sleek VS Code Terminal Header */}
-      <div className="flex items-center justify-between px-3 h-8 border-b border-zinc-800/80 bg-[#14171d] shrink-0 select-none">
-        <div className="flex items-center space-x-4 text-[10.5px] uppercase tracking-wider font-semibold">
-          <span className="text-gray-500 hidden sm:inline">Problems</span>
-          <span className="text-gray-500 hidden sm:inline">Output</span>
-          <span
-            className="text-gray-100 py-1.5 border-b-2"
-            style={{ borderBottomColor: accentColor }}
-          >
-            Terminal
-          </span>
-        </div>
-
+      {/* Compact Terminal Session Switcher Bar (no duplicate PROBLEMS/OUTPUT header) */}
+      <div className="flex items-center justify-end px-2.5 h-7 border-b border-white/[0.05] shrink-0 select-none">
         <div className="flex items-center space-x-1 overflow-x-auto">
           {tabs.map((tab, idx) => (
             <div
