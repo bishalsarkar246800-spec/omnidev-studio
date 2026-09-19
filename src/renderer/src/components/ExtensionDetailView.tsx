@@ -21,11 +21,21 @@ import {
 } from 'lucide-react'
 import type { VSCodeExtensionItem } from '../types/extensions'
 
-function formatCount(n?: number): string {
+function formatExactCount(n?: number): string {
   if (!n) return ''
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K`
-  return `${n}`
+  return n.toLocaleString('en-US')
+}
+
+function timeAgo(iso?: string): string {
+  if (!iso) return ''
+  const ms = Date.now() - new Date(iso).getTime()
+  if (Number.isNaN(ms) || ms < 0) return ''
+  const days = Math.floor(ms / 86400000)
+  if (days < 1) return 'today'
+  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`
+  if (days < 30) return `${Math.floor(days / 7)} week${Math.floor(days / 7) === 1 ? '' : 's'} ago`
+  if (days < 365) return `${Math.floor(days / 30)} month${Math.floor(days / 30) === 1 ? '' : 's'} ago`
+  return `${Math.floor(days / 365)} year${Math.floor(days / 365) === 1 ? '' : 's'} ago`
 }
 
 function renderStars(rating: number) {
@@ -91,11 +101,24 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode {
       .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/<[^>]+>/g, '')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
       .trim()
     if (!cleaned) return null
-    const parts = cleaned.split(/(`[^`]+`|\*\*[^*]+\*\*)/g)
+    const parts = cleaned.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|`[^`]+`|\*\*[^*]+\*\*)/g)
     return parts.map((part, idx) => {
+      const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/)
+      if (linkMatch) {
+        return (
+          <a
+            key={idx}
+            href={linkMatch[2]}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[#3794ff] hover:underline"
+          >
+            {linkMatch[1]}
+          </a>
+        )
+      }
       if (part.startsWith('`') && part.endsWith('`')) {
         return (
           <code
@@ -109,7 +132,7 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
           <strong key={idx} className="font-semibold text-zinc-100">
-            {part.slice(2, -2)}
+            {part.slice(2, -2).replace(/`/g, '')}
           </strong>
         )
       }
@@ -218,12 +241,17 @@ function buildFallbackReadme(ext: VSCodeExtensionItem): string {
 
 type LiveExtensionDetails = {
   iconUrl?: string | null
+  publisherDomain?: string | null
+  verified?: boolean
+  version?: string
   readme?: string
   changelog?: string
   license?: string
+  licenseUrl?: string
   repository?: string
   homepage?: string
   bugs?: string
+  publishedDate?: string
   lastUpdated?: string
   downloadCount?: number
   rating?: number
@@ -308,37 +336,27 @@ export const ExtensionDetailView: React.FC<{
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden text-zinc-200 select-text bg-[#1f1f1f]">
-      {/* VS Code 3-segment sweeping blue progress bar while fetching extension README & manifest */}
-      {loadingDetails && (
-        <div className="vscode-progress-track shrink-0">
-          <div className="vscode-progress-bit" />
-          <div className="vscode-progress-bit vscode-progress-bit-2" />
-          <div className="vscode-progress-bit vscode-progress-bit-3" />
-        </div>
-      )}
-
-      <div className="flex-1 overflow-y-auto px-8 py-6 max-w-6xl w-full mx-auto">
-        {/* 1. VS Code Top Extension Header */}
-        <div className="flex items-start space-x-6 pb-5 border-b border-white/[0.08]">
-          <div className="w-28 h-28 rounded-xl bg-[#252526] border border-white/[0.08] flex items-center justify-center shrink-0 overflow-hidden p-3 shadow-md">
+      <div className="flex-1 overflow-y-auto px-7 py-6 w-full max-w-6xl mx-auto">
+        {/* 1. Pixel-Matched VS Code Extension Header */}
+        <div className="flex items-start gap-5 pb-5 border-b border-white/[0.08] flex-wrap sm:flex-nowrap">
+          <div className="w-28 h-28 flex items-center justify-center shrink-0 overflow-hidden">
             {displayIcon && !imgFailed ? (
               <img
                 src={displayIcon}
                 alt={extension.name}
                 onError={() => setImgFailed(true)}
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain rounded-xl"
               />
             ) : (
-              <Package className="w-12 h-12 text-[#3794ff]" />
+              <Package className="w-16 h-16 text-[#3794ff]" />
             )}
           </div>
 
-          <div className="flex-1 min-w-0 space-y-2">
-            <div className="flex items-center space-x-3 flex-wrap gap-y-1">
-              <h1 className="text-2xl font-semibold text-white tracking-tight">{extension.name}</h1>
-              <span className="px-2 py-0.5 rounded bg-white/[0.08] text-[11px] font-mono text-zinc-300">
-                v{extension.version}
-              </span>
+          <div className="flex-1 min-w-[240px] space-y-1.5">
+            <div className="flex items-center space-x-2.5 flex-wrap gap-y-1">
+              <h1 className="text-[26px] font-semibold text-white tracking-tight leading-tight">
+                {extension.name}
+              </h1>
               {extension.packCount || (liveMeta?.extensionPack && liveMeta.extensionPack.length > 0) ? (
                 <span className="px-2 py-0.5 rounded bg-[#0078d4]/25 text-sky-300 text-[11px] font-medium">
                   Extension Pack ({liveMeta?.extensionPack?.length || extension.packCount})
@@ -346,39 +364,49 @@ export const ExtensionDetailView: React.FC<{
               ) : null}
             </div>
 
-            <div className="flex items-center space-x-4 text-xs text-zinc-400 flex-wrap gap-y-1">
+            <div className="flex items-center space-x-3 text-[12.5px] text-zinc-400 flex-wrap gap-y-1">
               <span className="flex items-center space-x-1 text-zinc-200 font-medium">
-                {extension.verified && <BadgeCheck className="w-4 h-4 text-[#3794ff]" />}
                 <span>{extension.publisher}</span>
+                {(liveMeta?.verified ?? extension.verified) && (
+                  <BadgeCheck className="w-3.5 h-3.5 text-[#3794ff]" />
+                )}
+                {liveMeta?.publisherDomain && (
+                  <span className="text-[#3794ff] font-normal">{liveMeta.publisherDomain}</span>
+                )}
               </span>
 
               {displayDownloads ? (
-                <span className="flex items-center space-x-1">
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{formatCount(displayDownloads)}</span>
-                </span>
+                <>
+                  <span className="text-zinc-600">|</span>
+                  <span className="flex items-center space-x-1 text-zinc-300 tabular-nums">
+                    <Download className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>{formatExactCount(displayDownloads)}</span>
+                  </span>
+                </>
               ) : null}
 
               {displayRating ? (
-                <span className="flex items-center space-x-1.5">
-                  {renderStars(displayRating)}
-                  <span className="text-zinc-300">({liveMeta?.reviewCount || Math.max(12, Math.round(displayRating * 42))})</span>
-                </span>
+                <>
+                  <span className="text-zinc-600">|</span>
+                  <span className="flex items-center space-x-1">
+                    {renderStars(displayRating)}
+                    <span className="text-zinc-300">({liveMeta?.reviewCount || 0})</span>
+                  </span>
+                </>
               ) : null}
 
-              {liveMeta?.license && (
-                <span className="text-zinc-400">{liveMeta.license}</span>
-              )}
-
               {extension.activationMs ? (
-                <span className="flex items-center space-x-1 text-zinc-400">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{extension.activationMs}ms</span>
-                </span>
+                <>
+                  <span className="text-zinc-600">|</span>
+                  <span className="flex items-center space-x-1 text-zinc-400">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{extension.activationMs}ms</span>
+                  </span>
+                </>
               ) : null}
             </div>
 
-            <p className="text-[13px] text-zinc-300 leading-snug">{extension.description}</p>
+            <p className="text-[13px] text-zinc-300 leading-relaxed pt-0.5 break-words">{extension.description}</p>
 
             {/* VS Code Action Buttons + Auto Update Checkbox */}
             <div className="flex items-center space-x-2 pt-1.5 flex-wrap gap-y-2">
@@ -446,37 +474,46 @@ export const ExtensionDetailView: React.FC<{
           </div>
         </div>
 
-        {/* 2. Authentic VS Code Tabs Bar */}
+        {/* 2. Authentic VS Code Uppercase Tabs Bar */}
         <div className="flex items-center space-x-6 border-b border-white/[0.08] mt-1 overflow-x-auto">
           {[
-            { id: 'details' as const, label: 'Details' },
-            { id: 'features' as const, label: 'Feature Contributions' },
-            { id: 'changelog' as const, label: 'Changelog' },
-            { id: 'dependencies' as const, label: `Dependencies${deps.length ? ` (${deps.length})` : ''}` },
-            { id: 'runtime' as const, label: 'Runtime Status' }
+            { id: 'details' as const, label: 'DETAILS' },
+            { id: 'features' as const, label: 'FEATURES' },
+            { id: 'changelog' as const, label: 'CHANGELOG' },
+            { id: 'dependencies' as const, label: `DEPENDENCIES${deps.length ? ` (${deps.length})` : ''}` },
+            { id: 'runtime' as const, label: 'RUNTIME STATUS' }
           ].map((tab) => {
             const active = activeTab === tab.id
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative py-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors ${
+                className={`relative py-2.5 text-[11px] tracking-wider font-semibold whitespace-nowrap transition-colors ${
                   active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {tab.label}
-                {active && <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#0078d4]" />}
+                {active && <span className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#0078d4]" />}
               </button>
             )
           })}
         </div>
 
-        {/* 3. Two-Column VS Code Body: Main Content (Left) + Metadata Sidebar (Right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 py-6">
+        {/* 3. Responsive VS Code Body: Smoothly Reflows & Wraps When Resizing Sidebars */}
+        <div className="flex flex-wrap lg:flex-nowrap gap-8 py-6">
           {/* Main Column */}
-          <div className="lg:col-span-3 min-w-0">
+          <div className="flex-1 min-w-[280px] break-words">
             {activeTab === 'details' && (
-              <div className="space-y-1">{renderMarkdownBlocks(displayReadme)}</div>
+              loadingDetails && !liveMeta?.readme ? (
+                <div className="space-y-3 py-2 animate-pulse">
+                  <div className="h-5 w-48 rounded bg-white/[0.08]" />
+                  <div className="h-3.5 w-full rounded bg-white/[0.05]" />
+                  <div className="h-3.5 w-5/6 rounded bg-white/[0.05]" />
+                  <div className="h-3.5 w-4/6 rounded bg-white/[0.05]" />
+                </div>
+              ) : (
+                <div className="space-y-1">{renderMarkdownBlocks(displayReadme)}</div>
+              )
             )}
 
             {activeTab === 'features' && (
@@ -687,10 +724,10 @@ export const ExtensionDetailView: React.FC<{
             )}
           </div>
 
-          {/* VS Code Right Metadata Sidebar */}
-          <div className="lg:col-span-1 space-y-5 text-xs border-t lg:border-t-0 lg:border-l border-white/[0.08] pt-5 lg:pt-0 lg:pl-6">
+          {/* VS Code Right Metadata Sidebar (Reflows cleanly when sidebar is resized) */}
+          <div className="w-full lg:w-60 shrink-0 space-y-5 text-xs border-t lg:border-t-0 lg:border-l border-white/[0.08] pt-5 lg:pt-0 lg:pl-6">
             <div className="space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              <h3 className="text-[12px] font-semibold text-zinc-200">
                 Installation
               </h3>
               <dl className="space-y-1.5 text-[11.5px]">
@@ -700,28 +737,52 @@ export const ExtensionDetailView: React.FC<{
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-zinc-500">Version</dt>
-                  <dd className="font-mono text-zinc-300">{extension.version}</dd>
+                  <dd className="font-mono text-zinc-300">{liveMeta?.version || extension.version}</dd>
                 </div>
                 {liveMeta?.lastUpdated && (
                   <div className="flex justify-between gap-2">
                     <dt className="text-zinc-500">Last Updated</dt>
-                    <dd className="text-zinc-300">
-                      {new Date(liveMeta.lastUpdated).toLocaleDateString()}
-                    </dd>
+                    <dd className="text-zinc-300">{timeAgo(liveMeta.lastUpdated)}</dd>
                   </div>
                 )}
               </dl>
             </div>
 
-            <div className="space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            {(liveMeta?.publishedDate || liveMeta?.lastUpdated || displayDownloads) && (
+              <div className="space-y-2 pt-3 border-t border-white/[0.06]">
+                <h3 className="text-[12px] font-semibold text-zinc-200">Marketplace</h3>
+                <dl className="space-y-1.5 text-[11.5px]">
+                  {liveMeta?.publishedDate && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-zinc-500">Published</dt>
+                      <dd className="text-zinc-300">{timeAgo(liveMeta.publishedDate)}</dd>
+                    </div>
+                  )}
+                  {liveMeta?.lastUpdated && (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-zinc-500">Last Released</dt>
+                      <dd className="text-zinc-300">{timeAgo(liveMeta.lastUpdated)}</dd>
+                    </div>
+                  )}
+                  {displayDownloads ? (
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-zinc-500">Installs</dt>
+                      <dd className="text-zinc-300 tabular-nums">{formatExactCount(displayDownloads)}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </div>
+            )}
+
+            <div className="space-y-2 pt-3 border-t border-white/[0.06]">
+              <h3 className="text-[12px] font-semibold text-zinc-200">
                 Categories
               </h3>
               <div className="flex flex-wrap gap-1.5">
                 {displayCategories.map((cat) => (
                   <span
                     key={cat}
-                    className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-white/[0.06] border border-white/[0.08] text-[11px] text-zinc-300"
+                    className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-[3px] bg-transparent border border-white/[0.15] text-[11px] text-zinc-300"
                   >
                     <Tag className="w-2.5 h-2.5 text-zinc-500" />
                     <span>{cat}</span>
@@ -730,20 +791,11 @@ export const ExtensionDetailView: React.FC<{
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <div className="space-y-2 pt-3 border-t border-white/[0.06]">
+              <h3 className="text-[12px] font-semibold text-zinc-200">
                 Resources
               </h3>
               <div className="flex flex-col space-y-1.5 text-[12px]">
-                <a
-                  href={`https://open-vsx.org/extension/${extension.id.replace('.', '/')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[#3794ff] hover:underline inline-flex items-center space-x-1.5"
-                >
-                  <span>Open-VSX Marketplace</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
                 {liveMeta?.repository && (
                   <a
                     href={liveMeta.repository}
@@ -766,6 +818,26 @@ export const ExtensionDetailView: React.FC<{
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
+                {liveMeta?.licenseUrl && (
+                  <a
+                    href={liveMeta.licenseUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#3794ff] hover:underline inline-flex items-center space-x-1.5"
+                  >
+                    <span>License</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                <a
+                  href={`https://marketplace.visualstudio.com/items?itemName=${extension.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#3794ff] hover:underline inline-flex items-center space-x-1.5"
+                >
+                  <span>Marketplace</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
                 {liveMeta?.homepage && (
                   <a
                     href={liveMeta.homepage}
@@ -780,15 +852,15 @@ export const ExtensionDetailView: React.FC<{
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+            <div className="space-y-2 pt-3 border-t border-white/[0.06]">
+              <h3 className="text-[12px] font-semibold text-zinc-200">
                 More Info
               </h3>
               <dl className="space-y-1.5 text-[11.5px]">
                 <div className="flex justify-between gap-2">
                   <dt className="text-zinc-500">Publisher</dt>
                   <dd className="text-zinc-300 inline-flex items-center space-x-1">
-                    {extension.verified && <ShieldCheck className="w-3 h-3 text-[#3794ff]" />}
+                    {(liveMeta?.verified ?? extension.verified) && <ShieldCheck className="w-3 h-3 text-[#3794ff]" />}
                     <span>{extension.publisher}</span>
                   </dd>
                 </div>
@@ -798,12 +870,6 @@ export const ExtensionDetailView: React.FC<{
                     <dd className="text-zinc-300">{liveMeta.license}</dd>
                   </div>
                 )}
-                {displayDownloads ? (
-                  <div className="flex justify-between gap-2">
-                    <dt className="text-zinc-500">Installs</dt>
-                    <dd className="text-zinc-300">{formatCount(displayDownloads)}</dd>
-                  </div>
-                ) : null}
               </dl>
             </div>
           </div>
