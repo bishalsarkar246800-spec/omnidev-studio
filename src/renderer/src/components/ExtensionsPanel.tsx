@@ -266,6 +266,7 @@ export const ExtensionsPanel: React.FC<{
   onExtensionsUpdated?: () => void
 }> = ({ projectPath = null, onSelectExtension, onExtensionsUpdated }) => {
   const [installedExts, setInstalledExts] = useState<VSCodeExtensionItem[]>([])
+  const [popularExts, setPopularExts] = useState<VSCodeExtensionItem[]>([])
   const [workspaceRecIds, setWorkspaceRecIds] = useState<string[]>([])
   const [marketplaceExts, setMarketplaceExts] = useState<VSCodeExtensionItem[]>([])
   const [search, setSearch] = useState('')
@@ -292,6 +293,16 @@ export const ExtensionsPanel: React.FC<{
 
   useEffect(() => {
     loadInstalled()
+    if (window.electronAPI?.extensionsListPopular) {
+      setLoading(true)
+      window.electronAPI
+        .extensionsListPopular()
+        .then((res) => {
+          if (res?.items && res.items.length > 0) setPopularExts(res.items)
+        })
+        .catch(() => {})
+        .finally(() => setLoading(false))
+    }
   }, [])
 
   useEffect(() => {
@@ -408,7 +419,7 @@ export const ExtensionsPanel: React.FC<{
     }
 
     const inst = sortList(isRecommendedFilter ? [] : installedExts.filter(matchesText))
-    const allCatalog = [...POPULAR_CATALOG_EXTENSIONS, ...RECOMMENDED_EXTENSIONS]
+    const allCatalog = popularExts.length > 0 ? popularExts : [...POPULAR_CATALOG_EXTENSIONS, ...RECOMMENDED_EXTENSIONS]
     const rec = sortList(
       isInstalledFilter || isDisabledFilter
         ? []
@@ -427,7 +438,7 @@ export const ExtensionsPanel: React.FC<{
     )
 
     return { filteredInstalled: inst, filteredRecommended: rec, filteredMarketplace: remote }
-  }, [installedExts, marketplaceExts, installedIds, workspaceRecIds, search])
+  }, [installedExts, popularExts, marketplaceExts, installedIds, workspaceRecIds, search])
 
   const renderExtensionRow = (ext: VSCodeExtensionItem, isRecommendedCard = false) => {
     const fallback = getFallbackBadge(ext)
@@ -439,16 +450,8 @@ export const ExtensionsPanel: React.FC<{
         onClick={() => onSelectExtension?.(ext)}
         className="group relative flex items-start space-x-2.5 px-3 py-2 hover:bg-white/[0.06] cursor-pointer transition-colors border-b border-white/[0.03]"
       >
-        {/* Extension Artwork Icon + Optional Star/Pack Badge */}
+        {/* Extension Artwork Icon — clean unobstructed official VS Code logo */}
         <div className="relative w-9 h-9 shrink-0 mt-0.5">
-          {isRecommendedCard && (
-            <span
-              className="absolute -top-1 -left-1 z-10 w-3.5 h-3.5 rounded-[2px] bg-[#007acc] text-white flex items-center justify-center shadow"
-              title="Recommended"
-            >
-              <Star className="w-2.5 h-2.5 fill-white" />
-            </span>
-          )}
 
           {ext.iconUrl ? (
             <img
@@ -514,9 +517,9 @@ export const ExtensionsPanel: React.FC<{
                     <span>{formatDownloads(ext.downloadCount)}</span>
                   </span>
                   {ext.rating ? (
-                    <span className="flex items-center space-x-0.5 text-amber-400 shrink-0">
+                    <span className="flex items-center space-x-0.5 text-amber-400 shrink-0 tabular-nums">
                       <Star className="w-2.5 h-2.5 fill-amber-400" />
-                      <span>{ext.rating}</span>
+                      <span>{Number(ext.rating).toFixed(1)}</span>
                     </span>
                   ) : null}
                 </>
