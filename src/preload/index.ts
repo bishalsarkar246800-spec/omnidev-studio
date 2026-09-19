@@ -155,6 +155,7 @@ export interface ElectronAPI {
 
   // Extensions (Local VS Code + VSIX + Open-VSX Marketplace)
   extensionsListInstalled: () => Promise<VSCodeExtensionItem[]>
+  extensionsListPopular: () => Promise<{ items: VSCodeExtensionItem[]; offline: boolean }>
   extensionsInstallVsix: () => Promise<{
     success: boolean
     canceled?: boolean
@@ -167,14 +168,18 @@ export interface ElectronAPI {
   extensionsGetDetails: (extId: string) => Promise<{
     ok: boolean
     iconUrl?: string | null
+    publisherDomain?: string | null
+    verified?: boolean
     readme?: string
     changelog?: string
     description?: string
     version?: string
     license?: string
+    licenseUrl?: string
     repository?: string
     homepage?: string
     bugs?: string
+    publishedDate?: string
     lastUpdated?: string
     downloadCount?: number
     rating?: number
@@ -313,6 +318,7 @@ const api: ElectronAPI = {
   gitClone: (repoUrl, targetParentDir) => ipcRenderer.invoke('git:clone', repoUrl, targetParentDir),
 
   extensionsListInstalled: () => ipcRenderer.invoke('extensions:listInstalled'),
+  extensionsListPopular: () => ipcRenderer.invoke('extensions:listPopular'),
   extensionsInstallVsix: () => ipcRenderer.invoke('extensions:installVsix'),
   extensionsSearchMarketplace: (query) => ipcRenderer.invoke('extensions:searchMarketplace', query),
   extensionsGetDetails: (extId) => ipcRenderer.invoke('extensions:getDetails', extId),
