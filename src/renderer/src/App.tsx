@@ -645,15 +645,20 @@ export default function App() {
       await api.applyUpdateAndRestart()
       return
     }
-    if (updateState.canSelfUpdate && updateState.directZipUrl) {
+    if (updateState.directZipUrl) {
       const res = await api.startUpdate(updateState.directZipUrl, updateState.latestVersion)
       if (!res.ok) {
         setUpdateState((prev) => ({ ...prev, status: 'error', message: res.message }))
+        setShowUpdateToast(true)
       }
       return
     }
-    const target = updateState.downloadUrl || updateState.releaseUrl
-    if (target) window.open(target, '_blank')
+    setUpdateState((prev) => ({
+      ...prev,
+      status: 'error',
+      message: 'No in-app update archive found for this release.'
+    }))
+    setShowUpdateToast(true)
   }
 
   useEffect(() => {
@@ -791,77 +796,43 @@ export default function App() {
       className="flex flex-col h-screen w-screen overflow-hidden font-sans select-none text-gray-200"
       style={{ backgroundColor: theme.editorBg }}
     >
-      {/* 1. COMPACT PRECISION TOP HEADER */}
+      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR */}
       <div
         className="h-9 border-b flex items-center justify-between px-3 select-none shrink-0 app-drag"
         style={{ backgroundColor: theme.titleBarBg, borderColor: theme.borderColor }}
       >
-        {/* Left: macOS traffic-light clearance + layout toggles */}
-        <div className="flex items-center space-x-1.5 app-no-drag ml-16">
-          <div className="flex items-center space-x-0.5 bg-white/[0.03] border border-white/[0.06] rounded p-0.5">
-            <button
-              onClick={() => setShowLeftSidebar(!showLeftSidebar)}
-              className={`p-1 rounded transition-colors ${
-                showLeftSidebar ? 'text-zinc-100 bg-white/[0.09]' : 'text-zinc-500 hover:text-zinc-200'
-              }`}
-              title="Toggle Sidebar (⌘B)"
-            >
-              {showLeftSidebar ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeft className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={() => setShowTerminal(!showTerminal)}
-              className={`p-1 rounded transition-colors ${
-                showTerminal ? 'text-zinc-100 bg-white/[0.09]' : 'text-zinc-500 hover:text-zinc-200'
-              }`}
-              title="Toggle Terminal (⌘J)"
-            >
-              <TerminalIcon className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setShowRightPane(!showRightPane)}
-              className={`p-1 rounded transition-colors ${
-                showRightPane ? 'text-zinc-100 bg-white/[0.09]' : 'text-zinc-500 hover:text-zinc-200'
-              }`}
-              title="Toggle Tools & Preview Pane"
-            >
-              {showRightPane ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRight className="w-3.5 h-3.5" />}
-            </button>
-          </div>
+        {/* Left: macOS traffic-light clearance */}
+        <div className="flex items-center space-x-1 app-no-drag ml-16 w-28 shrink-0" />
 
+        {/* Center: Authentic VS Code Command Center */}
+        <div className="app-no-drag flex items-center space-x-1.5 w-full max-w-[460px] mx-2">
+          <button
+            onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
+            className="flex-1 flex items-center justify-between px-3 py-1 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#383838] text-[12px] text-zinc-400 transition-colors group"
+            title="Search files or run commands (⌘P)"
+          >
+            <div className="flex items-center space-x-2 min-w-0">
+              <Search className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 shrink-0" />
+              <span className="truncate text-zinc-300">
+                {projectPath ? projectPath.split('/').pop() : 'Search'}
+              </span>
+            </div>
+            <span className="text-[10px] font-mono text-zinc-500 shrink-0">⌘P</span>
+          </button>
           <button
             onClick={() => {
-              setShowWelcomeTab(true)
-              setActiveEditorView('welcome')
+              setShowRightPane(true)
+              setRightTab('chat')
             }}
-            className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06] rounded transition-colors"
-            title="Start Page"
+            className="p-1.5 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#383838] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+            title="Open AI Agent Chat"
           >
-            <Home className="w-3.5 h-3.5" />
+            <Code2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Center: Clean Monochrome Command Bar */}
-        <button
-          onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-          className="app-no-drag flex items-center justify-between w-full max-w-sm mx-4 px-2.5 py-1 rounded-md bg-black/25 hover:bg-white/[0.05] border border-white/[0.07] text-[11.5px] text-zinc-400 transition-colors group"
-          title="Search files or run commands (⌘P)"
-        >
-          <div className="flex items-center space-x-2 min-w-0">
-            <Search className="w-3 h-3 text-zinc-500 group-hover:text-zinc-300 shrink-0" />
-            <span className="truncate text-zinc-300 font-medium">
-              {projectPath ? projectPath.split('/').pop() : 'OmniDev Studio'}
-            </span>
-            <span className="text-zinc-500 hidden sm:inline truncate">
-              — Quick Open
-            </span>
-          </div>
-          <span className="text-[10px] font-mono px-1.5 rounded bg-white/[0.04] border border-white/[0.07] text-zinc-500 shrink-0">
-            ⌘P
-          </span>
-        </button>
-
-        {/* Right: Top Update Pill, Theme Switcher, Push & Settings */}
-        <div className="flex items-center space-x-1.5 app-no-drag shrink-0">
+        {/* Right: Update Pill (when available) + 4 Crisp VS Code Layout Controls */}
+        <div className="flex items-center space-x-1 app-no-drag shrink-0">
           {(updateState.status === 'available' ||
             updateState.status === 'downloading' ||
             updateState.status === 'extracting' ||
@@ -869,10 +840,10 @@ export default function App() {
             <button
               onClick={handleDownloadAndApplyUpdate}
               disabled={updateState.status === 'downloading' || updateState.status === 'extracting'}
-              className={`flex items-center space-x-1.5 px-2.5 py-0.5 rounded text-[11px] font-medium border transition-colors ${
+              className={`flex items-center space-x-1.5 px-2.5 py-0.5 mr-1 rounded-[5px] text-[11px] font-medium border transition-colors ${
                 updateState.status === 'ready'
                   ? 'bg-emerald-600/90 hover:bg-emerald-500 text-white border-emerald-400/30'
-                  : 'bg-[#2563eb]/90 hover:bg-[#1d4ed8] text-white border-sky-400/30'
+                  : 'bg-[#0078d4] hover:bg-[#1084d8] text-white border-sky-400/30'
               } disabled:opacity-75`}
               title={updateState.message || `Update to v${updateState.latestVersion}`}
             >
@@ -893,38 +864,32 @@ export default function App() {
             </button>
           )}
 
-          <div
-            className="flex items-center space-x-1.5 border border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06] rounded px-2 py-0.5 text-xs text-zinc-300 transition-colors"
-          >
-            <Palette className="w-3 h-3 shrink-0 text-zinc-400" />
-            <select
-              value={selectedTheme}
-              onChange={(e) => {
-                const nextTheme = e.target.value
-                setSelectedTheme(nextTheme)
-                if (monaco) {
-                  applyMonacoTheme(monaco, nextTheme)
-                }
-              }}
-              className="bg-transparent text-zinc-200 text-[11px] outline-none cursor-pointer max-w-[125px]"
-              title="Change Color Theme"
-            >
-              {POPULAR_THEMES.map((t) => (
-                <option key={t.id} value={t.id} className="bg-[#12141a] text-zinc-200">
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
           <button
-            onClick={handleGitPush}
-            disabled={isPushing}
-            className="flex items-center space-x-1.5 px-2.5 py-0.5 text-zinc-200 bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] rounded text-[11px] font-medium transition-colors"
-            title="Commit & Push to Remote"
+            onClick={() => setShowLeftSidebar(!showLeftSidebar)}
+            className={`p-1.5 rounded-[5px] transition-colors ${
+              showLeftSidebar ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+            }`}
+            title="Toggle Primary Side Bar (⌘B)"
           >
-            <UploadCloud className="w-3 h-3 text-zinc-300" />
-            <span className="hidden md:inline">{isPushing ? 'Pushing...' : 'Push'}</span>
+            {showLeftSidebar ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeft className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            onClick={() => setShowTerminal(!showTerminal)}
+            className={`p-1.5 rounded-[5px] transition-colors ${
+              showTerminal ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+            }`}
+            title="Toggle Panel (⌘J)"
+          >
+            <TerminalIcon className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setShowRightPane(!showRightPane)}
+            className={`p-1.5 rounded-[5px] transition-colors ${
+              showRightPane ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+            }`}
+            title="Toggle Secondary Side Bar (⌥⌘B)"
+          >
+            {showRightPane ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRight className="w-3.5 h-3.5" />}
           </button>
 
           <div className="relative">
@@ -1008,18 +973,20 @@ export default function App() {
         </div>
       </div>
 
-      {/* 2. MAIN WORKSPACE — Curved-Edge VS Code Shell with Movable Side Bar & Zen Mode */}
+      {/* 2. MAIN WORKSPACE — Seamless Edge-to-Edge VS Code Shell */}
       <div
-        className={`flex-1 flex overflow-hidden gap-1.5 p-1.5 ${
+        className={`flex-1 flex overflow-hidden ${
           sidebarPosition === 'right' ? 'flex-row-reverse' : 'flex-row'
         }`}
         style={{ backgroundColor: theme.titleBarBg }}
         onClick={() => showLayoutMenu && setShowLayoutMenu(false)}
       >
-        {/* SLIM ACTIVITY BAR STRIP (44px, curved edges, hideable) */}
+        {/* FULL-BLEED VS CODE ACTIVITY BAR (48px) */}
         {showActivityBar && !zenMode && (
           <div
-            className="w-11 rounded-xl border flex flex-col justify-between items-center py-2 shrink-0 select-none z-10"
+            className={`w-12 flex flex-col justify-between items-center py-2 shrink-0 select-none z-10 ${
+              sidebarPosition === 'right' ? 'border-l' : 'border-r'
+            }`}
             style={{ backgroundColor: theme.activityBarBg, borderColor: theme.borderColor }}
           >
           {/* Top Activity Icons */}
@@ -1204,9 +1171,8 @@ export default function App() {
                 <Panel
                   defaultSize="22%"
                   minSize="14%"
-                  maxSize="40%"
-                  className="flex flex-col overflow-hidden rounded-xl border"
-                  style={{ borderColor: theme.borderColor }}
+                  maxSize="42%"
+                  className="flex flex-col overflow-hidden"
                 >
                   <div
                     className="h-full flex flex-col shrink-0 select-none overflow-hidden"
@@ -1510,19 +1476,18 @@ export default function App() {
                     )}
                   </div>
                 </Panel>
-                <Separator className="w-[5px] bg-transparent hover:bg-[#0078d4]/60 transition-colors cursor-col-resize select-none" />
+                <Separator className="w-[1px] bg-[#2b2b2b] hover:w-[3px] hover:bg-[#0078d4] transition-all cursor-col-resize select-none" />
               </>
             )}
 
             {/* 2. Center: Monaco Editor & Bottom Resizable Terminal */}
             <Panel defaultSize={showLeftSidebar && !zenMode ? '52%' : '68%'} minSize="30%" className="flex flex-col overflow-hidden">
               <Group orientation="vertical">
-                {/* Monaco Editor Pane with Tabs (Curved Edges) */}
+                {/* Monaco Editor Pane with Tabs */}
                 <Panel
                   defaultSize={showTerminal && !zenMode ? (isBottomMaximized ? '25%' : '70%') : '100%'}
                   minSize="20%"
-                  className="flex flex-col overflow-hidden rounded-xl border"
-                  style={{ borderColor: theme.borderColor }}
+                  className="flex flex-col overflow-hidden"
                 >
                   {/* Editor Tab Bar */}
                   <div
@@ -2060,13 +2025,12 @@ export default function App() {
                 {/* Bottom Resizable VS Code Panel (Problems / Output / Terminal / Ports) */}
                 {showTerminal && !zenMode && (
                   <>
-                    <Separator className="h-[5px] bg-transparent hover:bg-[#0078d4]/60 transition-colors cursor-row-resize select-none" />
+                    <Separator className="h-[1px] bg-[#2b2b2b] hover:h-[3px] hover:bg-[#0078d4] transition-all cursor-row-resize select-none" />
                     <Panel
                       defaultSize={isBottomMaximized ? '75%' : '30%'}
                       minSize="15%"
                       maxSize="85%"
-                      className="flex flex-col overflow-hidden rounded-xl border"
-                      style={{ borderColor: theme.borderColor }}
+                      className="flex flex-col overflow-hidden"
                     >
                       <BottomPanel
                         activeTab={activeBottomTab}
@@ -2111,15 +2075,14 @@ export default function App() {
 
             {showRightPane && !zenMode && (
               <>
-                <Separator className="w-[5px] bg-transparent hover:bg-[#0078d4]/60 transition-colors cursor-col-resize select-none" />
+                <Separator className="w-[1px] bg-[#2b2b2b] hover:w-[3px] hover:bg-[#0078d4] transition-all cursor-col-resize select-none" />
 
                 {/* 3. Secondary Side Bar: Triple Mode (Web AI Free vs Custom Chat vs Live Preview) */}
                 <Panel
                   defaultSize="28%"
                   minSize="20%"
                   maxSize="50%"
-                  className="flex flex-col overflow-hidden rounded-xl border"
-                  style={{ borderColor: theme.borderColor }}
+                  className="flex flex-col overflow-hidden"
                 >
                   <div
                     className="h-full flex flex-col shrink-0 overflow-hidden"
