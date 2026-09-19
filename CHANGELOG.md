@@ -2,6 +2,18 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.4.2] - 2026-12-16
+
+### Added
+- **Official Microsoft VS Code Marketplace API**: Live `extensions:listPopular`, `searchMarketplace`, and `getDetails` backed by `marketplace.visualstudio.com` for official extension logos, exact install counts, verified publisher domains, ratings, READMEs, Changelogs, and manifests.
+
+### Improved
+- **Pixel-Matched VS Code Shell & Extension Details**: Edge-to-edge 1px hairline layout, clean VS Code Command Center title bar, 48px Activity Bar, borderless 128px extension icons, clickable Markdown links, responsive sidebar resize reflow, rounded ratings (`★ 4.5`), and clean `Dark Modern` theme label.
+- **Non-Blocking `<500ms` OTA Updater**: Async `execFile` update check, `Info.plist` version sync on `456 KB` fast-patch swap, and removed Chrome DMG fallback.
+
+### Fixed
+- **Duplicate Terminal Header**: Removed redundant `PROBLEMS | OUTPUT | TERMINAL` row from `TerminalPane`.
+
 ## [1.4.1] - 2026-12-16
 
 ### Improved
