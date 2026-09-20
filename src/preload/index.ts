@@ -158,6 +158,25 @@ export interface ElectronAPI {
   extensionsSearchMarketplace: (
     query: string
   ) => Promise<{ items: VSCodeExtensionItem[]; offline: boolean }>
+  extensionsGetDetails: (extId: string) => Promise<{
+    ok: boolean
+    iconUrl?: string | null
+    readme?: string
+    changelog?: string
+    description?: string
+    version?: string
+    license?: string
+    repository?: string
+    homepage?: string
+    bugs?: string
+    lastUpdated?: string
+    downloadCount?: number
+    rating?: number
+    reviewCount?: number
+    categories?: string[]
+    tags?: string[]
+    error?: string
+  }>
   extensionsInstallMarketplace: (ext: VSCodeExtensionItem) => Promise<boolean>
   extensionsToggle: (id: string, enabled: boolean) => Promise<boolean>
   extensionsUninstall: (id: string) => Promise<boolean>
@@ -275,6 +294,7 @@ const api: ElectronAPI = {
   extensionsListInstalled: () => ipcRenderer.invoke('extensions:listInstalled'),
   extensionsInstallVsix: () => ipcRenderer.invoke('extensions:installVsix'),
   extensionsSearchMarketplace: (query) => ipcRenderer.invoke('extensions:searchMarketplace', query),
+  extensionsGetDetails: (extId) => ipcRenderer.invoke('extensions:getDetails', extId),
   extensionsInstallMarketplace: (ext) => ipcRenderer.invoke('extensions:installMarketplace', ext),
   extensionsToggle: (id, enabled) => ipcRenderer.invoke('extensions:toggle', id, enabled),
   extensionsUninstall: (id) => ipcRenderer.invoke('extensions:uninstall', id),
