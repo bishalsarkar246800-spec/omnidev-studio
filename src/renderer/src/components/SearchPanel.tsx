@@ -22,6 +22,7 @@ interface SearchPanelProps {
   projectPath: string | null
   onJumpToMatch: (filePath: string, line: number, column: number) => void
   onFilesReplaced: (filePaths: string[]) => void
+  onOpenFolder?: () => void
   focusSignal?: number
 }
 
@@ -29,6 +30,7 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
   projectPath,
   onJumpToMatch,
   onFilesReplaced,
+  onOpenFolder,
   focusSignal
 }) => {
   const [query, setQuery] = useState('')
@@ -298,8 +300,18 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
       {/* Results Tree */}
       <div className="flex-1 overflow-y-auto py-1">
         {!projectPath && (
-          <div className="p-4 text-[11.5px] text-zinc-500 leading-relaxed">
-            You have not opened a folder yet. Open a folder from Explorer to search across project files.
+          <div className="p-4 space-y-3">
+            <p className="text-[12px] text-zinc-400 leading-relaxed">
+              You have not opened a folder yet. Open a folder to search across project files.
+            </p>
+            {onOpenFolder && (
+              <button
+                onClick={onOpenFolder}
+                className="w-full py-1.5 px-3 rounded-md bg-[#0078d4] hover:bg-[#1084d8] text-white text-[12px] font-medium transition-colors"
+              >
+                Open Folder
+              </button>
+            )}
           </div>
         )}
         {results.map((file) => {

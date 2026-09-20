@@ -1355,6 +1355,7 @@ export default function App() {
                       <SearchPanel
                         projectPath={projectPath}
                         focusSignal={searchFocusSignal}
+                        onOpenFolder={handleOpenFolder}
                         onJumpToMatch={async (filePath, line, column) => {
                           pendingJumpRef.current = { filePath, line, column }
                           await handleSelectFile(filePath)
