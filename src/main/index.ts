@@ -1239,11 +1239,12 @@ ipcMain.handle('extensions:searchMarketplace', async (_event, query: string) => 
   const q = (query || '').trim()
   if (!q) return { items: [], offline: false }
   try {
-    const res = await fetch(
-      `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=15`
+    const res = await fetchJsonOrHead(
+      `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}&size=20`,
+      'GET'
     )
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const data: any = await res.json()
+    if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
+    const data: any = JSON.parse(res.body)
     const items = (data.extensions || []).map((ext: any) => {
       const id = `${ext.namespace}.${ext.name}`
       const pubLower = (ext.namespace || '').toLowerCase()
@@ -1266,6 +1267,51 @@ ipcMain.handle('extensions:searchMarketplace', async (_event, query: string) => 
     return { items, offline: false }
   } catch {
     return { items: [], offline: true }
+  }
+})
+
+ipcMain.handle('extensions:getDetails', async (_event, extId: string) => {
+  const parts = (extId || '').split('.')
+  if (parts.length < 2) return { ok: false, error: 'Invalid extension ID' }
+  const namespace = parts[0]
+  const name = parts.slice(1).join('.')
+  try {
+    const res = await fetchJsonOrHead(
+      `https://open-vsx.org/api/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
+      'GET'
+    )
+    if (res.status !== 200) return { ok: false, error: `HTTP ${res.status}` }
+    const data: any = JSON.parse(res.body)
+    let readme = ''
+    let changelog = ''
+    if (data.files?.readme) {
+      const r = await fetchJsonOrHead(data.files.readme, 'GET').catch(() => null)
+      if (r && r.status === 200) readme = r.body
+    }
+    if (data.files?.changelog) {
+      const c = await fetchJsonOrHead(data.files.changelog, 'GET').catch(() => null)
+      if (c && c.status === 200) changelog = c.body
+    }
+    return {
+      ok: true,
+      iconUrl: data.files?.icon || null,
+      readme,
+      changelog,
+      description: data.description || '',
+      version: data.version || '',
+      license: data.license || '',
+      repository: data.repository || '',
+      homepage: data.homepage || '',
+      bugs: data.bugs || '',
+      lastUpdated: data.timestamp || '',
+      downloadCount: data.downloadCount || 0,
+      rating: data.averageRating || 0,
+      reviewCount: data.reviewCount || 0,
+      categories: data.categories || [],
+      tags: data.tags || []
+    }
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Offline' }
   }
 })
 
