@@ -38,3 +38,22 @@ dmg:
       y: 220
       type: link
       path: /Applications
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+  artifactName: OmniDev-Studio-${version}-win-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: OmniDev Studio
+  artifactName: OmniDev-Studio-${version}-win-${arch}-Setup.${ext}
