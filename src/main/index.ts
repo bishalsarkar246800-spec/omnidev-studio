@@ -1570,10 +1570,22 @@ async function downloadTrustedFile(
 }
 
 function validateZipSafe(archivePath: string): void {
-  const listing = execFileSync('unzip', ['-Z1', archivePath], {
-    encoding: 'utf8',
-    maxBuffer: 8 * 1024 * 1024
-  })
+  const listing =
+    process.platform === 'win32'
+      ? execFileSync(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::OpenRead('${archivePath.replace(/'/g, "''")}').Entries | ForEach-Object { $_.FullName }`
+          ],
+          { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }
+        )
+      : execFileSync('unzip', ['-Z1', archivePath], {
+          encoding: 'utf8',
+          maxBuffer: 8 * 1024 * 1024
+        })
   for (const rawLine of listing.split(/\r?\n/)) {
     const entry = rawLine.trim()
     if (!entry) continue
@@ -1679,10 +1691,15 @@ ipcMain.handle('app:checkUpdate', async () => {
         const baseDl = `https://github.com/${OMNIDEV_GITHUB_REPO}/releases/download/v${latestVersion}`
         const macZipCandidate = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64-mac.zip`
         const dmgCandidate = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64.dmg`
+        const winZipCandidate = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64.zip`
+        const winSetupCandidate = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64-Setup.exe`
         let directZipUrl: string | null = null
         if (process.platform === 'darwin') {
           const probe = await fetchJsonOrHead(macZipCandidate, 'HEAD').catch(() => null)
           if (probe && probe.status >= 200 && probe.status < 400) directZipUrl = macZipCandidate
+        } else if (process.platform === 'win32') {
+          const probe = await fetchJsonOrHead(winZipCandidate, 'HEAD').catch(() => null)
+          if (probe && probe.status >= 200 && probe.status < 400) directZipUrl = winZipCandidate
         }
         return {
           ok: true,
@@ -1694,7 +1711,7 @@ ipcMain.handle('app:checkUpdate', async () => {
           releaseUrl: webRes.finalUrl,
           releaseNotes: '',
           directZipUrl,
-          downloadUrl: dmgCandidate,
+          downloadUrl: process.platform === 'win32' ? winSetupCandidate : dmgCandidate,
           canSelfUpdate: Boolean(bundlePath && directZipUrl),
           error: null
         }
@@ -1790,8 +1807,23 @@ ipcMain.handle('app:startUpdate', async (_event, downloadUrl: string, version: s
           stagedTarget: stagedApp,
           tempDir
         }
+      } else if (process.platform === 'win32') {
+        execFileSync('powershell.exe', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Expand-Archive -Path '${archivePath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`
+        ])
+        updaterState = {
+          status: 'ready',
+          percent: 100,
+          message: `OmniDev Studio v${version} is ready to install.`,
+          version,
+          stagedTarget: extractDir,
+          tempDir
+        }
       } else {
-        throw new Error('In-place self-update currently supports macOS .app bundles.')
+        throw new Error('In-place self-update currently supports macOS and Windows packages.')
       }
       broadcastUpdaterState()
     } catch (err: any) {
@@ -1855,6 +1887,41 @@ ipcMain.handle('app:applyUpdateAndRestart', async () => {
     const child = spawn('/bin/bash', [helperPath], {
       detached: true,
       stdio: 'ignore'
+    })
+    child.unref()
+
+    setTimeout(() => {
+      app.quit()
+    }, 300)
+    return { ok: true, message: 'Applying update and restarting OmniDev Studio...' }
+  }
+
+  if (process.platform === 'win32') {
+    const helperPath = join(updaterState.tempDir, 'apply_omnidev_update.bat')
+    const exeName = path.basename(process.execPath)
+    const script = [
+      '@echo off',
+      'setlocal',
+      `set PID=${process.pid}`,
+      `set "SRC=${updaterState.stagedTarget}"`,
+      `set "DST=${currentBundle}"`,
+      `set "TMPDIR=${updaterState.tempDir}"`,
+      ':waitloop',
+      'tasklist /FI "PID eq %PID%" 2>NUL | find /I "%PID%" >NUL',
+      'if not errorlevel 1 (',
+      '  timeout /t 1 /nobreak >NUL',
+      '  goto waitloop',
+      ')',
+      'robocopy "%SRC%" "%DST%" /E /IS /IT /R:5 /W:1 >NUL',
+      `start "" "%DST%\\${exeName}"`,
+      'rmdir /S /Q "%TMPDIR%" 2>NUL',
+      'endlocal'
+    ].join('\r\n')
+    fs.writeFileSync(helperPath, script, 'utf8')
+    const child = spawn('cmd.exe', ['/c', helperPath], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true
     })
     child.unref()
 
