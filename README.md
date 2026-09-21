@@ -70,11 +70,12 @@ OmniDev-Studio/
 
 ---
 
-## Install & Auto-Updates (macOS DMG)
+## Install & Auto-Updates (macOS DMG & Windows EXE)
 
-Download `OmniDev-Studio-<version>-arm64.dmg` from [GitHub Releases](https://github.com/bishalsarkar246800-spec/omnidev-studio/releases/latest) and drag **OmniDev Studio.app** into **Applications**.
+- **macOS (Apple Silicon):** Download `OmniDev-Studio-<version>-arm64.dmg` from [GitHub Releases](https://github.com/bishalsarkar246800-spec/omnidev-studio/releases/latest) and drag **OmniDev Studio.app** into **Applications**.
+- **Windows (x64):** Download `OmniDev-Studio-<version>-win-x64-Setup.exe` from [GitHub Releases](https://github.com/bishalsarkar246800-spec/omnidev-studio/releases/latest) and run the installer.
 
-Once installed in `/Applications`, OmniDev Studio automatically checks GitHub Releases on launch (after 2s), every 30 minutes, on window focus (every 15m), or manually via **OmniDev Studio → Check for Updates...**. Whenever a newer release is published, a **Download Update** button appears in the top bar (and bottom-right toast) to download the verified `-arm64-mac.zip`, replace the app bundle in place, and restart automatically.
+Once installed, OmniDev Studio automatically checks GitHub Releases on launch (after 2s), every 30 minutes, on window focus (every 15m), or manually via **OmniDev Studio → Check for Updates...**. Whenever a newer release is published, a **Download Update** button appears in the top bar (and bottom-right toast) to download the verified platform `.zip`, replace the app in place, and restart automatically.
 
 ### Publishing an Update (For Maintainers)
 
