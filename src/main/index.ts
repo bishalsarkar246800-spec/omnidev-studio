@@ -487,14 +487,17 @@ ipcMain.handle(
 
 // --- Terminal PTY Handlers ---
 ipcMain.handle('terminal:create', async (_event, options) => {
-  const shellPath = process.env.SHELL || '/bin/zsh'
+  const isWin = process.platform === 'win32'
+  const shellPath = isWin
+    ? process.env.COMSPEC || 'powershell.exe'
+    : process.env.SHELL || '/bin/zsh'
   const termId = Math.random().toString(36).substring(7)
 
   const ptyProcess = pty.spawn(shellPath, [], {
     name: 'xterm-256color',
     cols: options?.cols || 80,
     rows: options?.rows || 24,
-    cwd: process.env.HOME || '/Users/apple',
+    cwd: os.homedir(),
     env: process.env as Record<string, string>
   })
 
