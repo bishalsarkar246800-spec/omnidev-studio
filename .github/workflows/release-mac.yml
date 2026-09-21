@@ -1,4 +1,4 @@
-name: Release macOS DMG & OTA Update
+name: Release macOS & Windows Installers + OTA Updates
 
 on:
   push:
@@ -50,12 +50,37 @@ jobs:
           echo "ZIP_PATH=dist/${ZIP_NAME}" >> "$GITHUB_ENV"
           echo "DMG_PATH=dist/${DMG_NAME}" >> "$GITHUB_ENV"
 
-      - name: Publish GitHub Release
+      - name: Publish macOS Assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: OmniDev Studio v${{ env.VERSION }} (macOS Apple Silicon)
+          name: OmniDev Studio v${{ env.VERSION }}
           generate_release_notes: true
           make_latest: true
           files: |
             ${{ env.DMG_PATH }}
             ${{ env.ZIP_PATH }}
+
+  release-windows-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, build, and package Windows NSIS Setup & OTA ZIP
+        run: npm run build:win
+
+      - name: Publish Windows Assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/OmniDev-Studio-*-win-x64-Setup.exe
+            dist/OmniDev-Studio-*-win-x64.zip
