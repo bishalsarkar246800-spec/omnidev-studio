@@ -1174,36 +1174,7 @@ ipcMain.handle('extensions:listInstalled', async () => {
   const results: any[] = []
   const seenIds = new Set<string>()
 
-  // 1. Read user's local VS Code installed extensions (~/.vscode/extensions)
-  const vscodeExtRoot = path.join(app.getPath('home'), '.vscode', 'extensions')
-  const vscodeIndex = path.join(vscodeExtRoot, 'extensions.json')
-  if (fs.existsSync(vscodeIndex)) {
-    try {
-      const entries = JSON.parse(fs.readFileSync(vscodeIndex, 'utf-8'))
-      for (const entry of entries) {
-        const id = entry.identifier?.id
-        if (!id || uninstalledSet.has(id.toLowerCase()) || seenIds.has(id.toLowerCase())) continue
-        const loc = entry.relativeLocation
-          ? path.join(vscodeExtRoot, entry.relativeLocation)
-          : entry.location?.fsPath
-        if (!loc || !fs.existsSync(loc)) continue
-        const parsed = parseExtensionDir(loc, id, entry.version)
-        if (parsed) {
-          seenIds.add(id.toLowerCase())
-          results.push({
-            ...parsed,
-            installed: true,
-            enabled: !disabledSet.has(id.toLowerCase()),
-            activationMs: id.includes('gitlens') ? 63 : id.includes('python') ? 48 : undefined
-          })
-        }
-      }
-    } catch (e) {
-      console.error('Error reading VS Code extensions.json:', e)
-    }
-  }
-
-  // 2. Read OmniDev Studio's custom installed extensions (VSIX or Marketplace installs)
+  // Only return extensions explicitly installed inside OmniDev Studio (Marketplace or VSIX)
   for (const custom of state.installedCustom || []) {
     const id = custom.id
     if (!id || uninstalledSet.has(id.toLowerCase()) || seenIds.has(id.toLowerCase())) continue
