@@ -53,3 +53,44 @@
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* VS Code authentic 3-segment sweeping blue progress bar */
+@keyframes vscode-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+.vscode-progress-track {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.vscode-progress-bit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 28%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, #0078d4 25%, #3794ff 55%, #0078d4 85%, transparent);
+  animation: vscode-sweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.vscode-progress-bit-2 {
+  width: 20%;
+  animation-delay: 0.35s;
+  opacity: 0.85;
+}
+
+.vscode-progress-bit-3 {
+  width: 14%;
+  animation-delay: 0.7s;
+  opacity: 0.65;
+}
