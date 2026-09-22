@@ -20,7 +20,10 @@ import {
   AtSign,
   HelpCircle,
   EyeOff,
-  LayoutPanelLeft
+  LayoutPanelLeft,
+  FolderOpen,
+  FilePlus,
+  FolderPlus
 } from 'lucide-react'
 import type { FileNode } from './FileTree'
 import type { ThemeTokens } from '../services/themes'
@@ -93,6 +96,37 @@ function extractSymbols(content: string): EditorSymbol[] {
   return symbols
 }
 
+function renderHighlightedText(text: string, query: string): React.ReactNode {
+  if (!query) return text
+  const q = query.toLowerCase()
+  const t = text.toLowerCase()
+  const exactIdx = t.indexOf(q)
+  if (exactIdx !== -1) {
+    return (
+      <>
+        {text.slice(0, exactIdx)}
+        <span className="text-[#2aaaff] font-semibold">{text.slice(exactIdx, exactIdx + q.length)}</span>
+        {text.slice(exactIdx + q.length)}
+      </>
+    )
+  }
+  const nodes: React.ReactNode[] = []
+  let qi = 0
+  for (let i = 0; i < text.length; i++) {
+    if (qi < q.length && t[i] === q[qi]) {
+      nodes.push(
+        <span key={i} className="text-[#2aaaff] font-semibold">
+          {text[i]}
+        </span>
+      )
+      qi++
+    } else {
+      nodes.push(text[i])
+    }
+  }
+  return nodes
+}
+
 export const CommandPalette: React.FC<{
   isOpen: boolean
   initialMode?: 'files' | 'commands'
@@ -102,11 +136,16 @@ export const CommandPalette: React.FC<{
   activeFilePath?: string | null
   activeFileContent?: string
   projectPath: string | null
+  recentFolders?: string[]
   themes: ThemeTokens[]
   currentThemeId: string
   sidebarPosition?: 'left' | 'right'
   zenMode?: boolean
   onSelectFile: (path: string) => void
+  onOpenFolder?: () => void
+  onOpenFolderPath?: (path: string) => void
+  onNewFile?: () => void
+  onNewFolder?: () => void
   onGoToLine?: (line: number, column?: number) => void
   onSelectTheme: (themeId: string) => void
   onToggleSidebar: () => void
@@ -131,11 +170,16 @@ export const CommandPalette: React.FC<{
   activeFilePath = null,
   activeFileContent = '',
   projectPath,
+  recentFolders = [],
   themes,
   currentThemeId,
   sidebarPosition = 'left',
   zenMode = false,
   onSelectFile,
+  onOpenFolder,
+  onOpenFolderPath,
+  onNewFile,
+  onNewFolder,
   onGoToLine,
   onSelectTheme,
   onToggleSidebar,
@@ -390,6 +434,50 @@ export const CommandPalette: React.FC<{
     }
 
     // Default Quick Open (files mode): recently opened tabs first when query is empty, then fuzzy matched files
+    if (!projectPath && !cleanQuery) {
+      const quickActions: CommandPaletteAction[] = [
+        ...(onOpenFolder
+          ? [{
+              id: 'quick-open-folder',
+              label: 'File: Open Folder...',
+              category: 'File',
+              shortcut: '⇧⌘O',
+              icon: <FolderOpen className="w-3.5 h-3.5 text-sky-400" />,
+              run: onOpenFolder
+            }]
+          : []),
+        ...(onNewFile
+          ? [{
+              id: 'quick-new-file',
+              label: 'File: New File...',
+              category: 'File',
+              shortcut: '⌘N',
+              icon: <FilePlus className="w-3.5 h-3.5 text-zinc-300" />,
+              run: onNewFile
+            }]
+          : []),
+        ...(onNewFolder
+          ? [{
+              id: 'quick-new-folder',
+              label: 'File: New Folder...',
+              category: 'File',
+              shortcut: '⇧⌘N',
+              icon: <FolderPlus className="w-3.5 h-3.5 text-zinc-300" />,
+              run: onNewFolder
+            }]
+          : []),
+        ...recentFolders.slice(0, 5).map((folder) => ({
+          id: `recent-folder-${folder}`,
+          label: `Open Recent: ${folder.split('/').pop() || folder}`,
+          category: 'Recent',
+          shortcut: folder.replace(/^\/Users\/[^/]+/, '~'),
+          icon: <FolderOpen className="w-3.5 h-3.5 text-amber-400" />,
+          run: () => onOpenFolderPath?.(folder)
+        }))
+      ]
+      return quickActions.map((c) => ({ type: 'command' as const, data: c }))
+    }
+
     if (!cleanQuery) {
       const recentItems = openTabs.map((fp) => ({
         type: 'file' as const,
@@ -447,25 +535,26 @@ export const CommandPalette: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-start justify-center pt-10"
+      className="fixed inset-0 z-50 bg-black/25 flex items-start justify-center pt-1.5"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-xl border border-white/[0.12] bg-[#1e1e1e]/98 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.65)] overflow-hidden"
+        className="w-full max-w-[600px] rounded-lg border border-[#454545] bg-[#252526] shadow-[0_12px_40px_rgba(0,0,0,0.65)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* VS Code Central Command Input */}
-        <div className="flex items-center px-3.5 py-2.5 border-b border-white/[0.08] space-x-2.5 bg-[#252526]">
+        {/* Authentic VS Code Quick Input Bar */}
+        <div className="p-2 border-b border-white/[0.06] bg-[#252526]">
+          <div className="flex items-center px-2.5 py-1.5 rounded-[4px] bg-[#3c3c3c]/70 border border-[#0078d4] space-x-2">
           {mode === 'commands' ? (
-            <Palette className="w-4 h-4 text-[#0078d4] shrink-0" />
+            <Palette className="w-3.5 h-3.5 text-[#3794ff] shrink-0" />
           ) : mode === 'symbols' ? (
-            <AtSign className="w-4 h-4 text-sky-400 shrink-0" />
+            <AtSign className="w-3.5 h-3.5 text-sky-400 shrink-0" />
           ) : mode === 'line' ? (
-            <Hash className="w-4 h-4 text-emerald-400 shrink-0" />
+            <Hash className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           ) : mode === 'help' ? (
-            <HelpCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <HelpCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           ) : (
-            <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+            <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
           )}
           <input
             ref={inputRef}
@@ -486,12 +575,13 @@ export const CommandPalette: React.FC<{
                 executeItem(items[selectedIdx])
               }
             }}
-            placeholder="Search files by name (type '>' commands, '@' symbols, ':' go to line, '?' help)..."
-            className="flex-1 bg-transparent text-[13px] text-zinc-100 placeholder-zinc-500 outline-none"
+            placeholder="Search files by name (append : to go to line or @ to go to symbol)"
+            className="flex-1 bg-transparent text-[13px] text-zinc-100 placeholder-zinc-400 outline-none"
           />
-          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-white/[0.08] text-zinc-400 font-mono">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 text-zinc-400 font-mono">
             ESC
           </span>
+          </div>
         </div>
 
         {/* Results */}
@@ -571,8 +661,12 @@ export const CommandPalette: React.FC<{
                   >
                     <div className="flex items-center space-x-2.5 min-w-0">
                       <FileCode className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                      <span className="font-medium truncate">{item.data.name}</span>
-                      <span className="text-[11px] text-zinc-400 truncate">{rel}</span>
+                      <span className="font-medium truncate">
+                        {renderHighlightedText(item.data.name, cleanQuery)}
+                      </span>
+                      <span className="text-[11px] text-zinc-400 truncate">
+                        {renderHighlightedText(rel, cleanQuery)}
+                      </span>
                     </div>
                     {item.recent && (
                       <span className="text-[10px] text-zinc-400 ml-2 shrink-0">recently opened</span>
@@ -592,7 +686,7 @@ export const CommandPalette: React.FC<{
                 >
                   <div className="flex items-center space-x-2.5 min-w-0">
                     {item.data.icon}
-                    <span className="truncate">{item.data.label}</span>
+                    <span className="truncate">{renderHighlightedText(item.data.label, cleanQuery)}</span>
                   </div>
                   {item.data.shortcut && (
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 shrink-0">
