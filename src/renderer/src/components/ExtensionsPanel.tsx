@@ -17,7 +17,67 @@ import {
 } from 'lucide-react'
 import type { VSCodeExtensionItem } from '../types/extensions'
 
-const BUILTIN_FALLBACK_EXTENSIONS: VSCodeExtensionItem[] = [
+const POPULAR_CATALOG_EXTENSIONS: VSCodeExtensionItem[] = [
+  {
+    id: 'ms-python.python',
+    name: 'Python',
+    publisher: 'Microsoft',
+    verified: true,
+    description: 'Python language support with IntelliSense, linting, debugging, and formatting.',
+    version: '2026.10.0',
+    categories: ['Programming Languages'],
+    downloadCount: 158_000_000,
+    rating: 4.7,
+    recommended: true
+  },
+  {
+    id: 'esbenp.prettier-vscode',
+    name: 'Prettier - Code formatter',
+    publisher: 'Prettier',
+    verified: true,
+    description: 'Code formatter using prettier for JS, TS, CSS, HTML, JSON, and Markdown.',
+    version: '11.0.0',
+    categories: ['Formatters'],
+    downloadCount: 54_000_000,
+    rating: 4.6,
+    recommended: true
+  },
+  {
+    id: 'dbaeumer.vscode-eslint',
+    name: 'ESLint',
+    publisher: 'Microsoft',
+    verified: true,
+    description: 'Integrates ESLint JavaScript & TypeScript linting into the editor.',
+    version: '3.0.10',
+    categories: ['Linters'],
+    downloadCount: 41_000_000,
+    rating: 4.5,
+    recommended: true
+  },
+  {
+    id: 'bradlc.vscode-tailwindcss',
+    name: 'Tailwind CSS IntelliSense',
+    publisher: 'Tailwind Labs',
+    verified: true,
+    description: 'Intelligent Tailwind CSS tooling: autocomplete, syntax highlighting, and linting.',
+    version: '0.14.0',
+    categories: ['Other'],
+    downloadCount: 18_500_000,
+    rating: 4.8,
+    recommended: true
+  },
+  {
+    id: 'eamodio.gitlens',
+    name: 'GitLens — Git supercharged',
+    publisher: 'GitKraken',
+    verified: true,
+    description: 'Supercharge Git — visualize code authorship at a glance with Git blame & history.',
+    version: '19.7.0',
+    categories: ['SCM Providers'],
+    downloadCount: 38_000_000,
+    rating: 4.6,
+    recommended: true
+  },
   {
     id: 'ms-vscode.cpptools',
     name: 'C/C++',
@@ -26,8 +86,9 @@ const BUILTIN_FALLBACK_EXTENSIONS: VSCodeExtensionItem[] = [
     description: 'C/C++ IntelliSense, debugging, and code browsing.',
     version: '1.35.6',
     categories: ['Programming Languages', 'Debuggers'],
-    installed: true,
-    enabled: true
+    downloadCount: 79_000_000,
+    rating: 4.4,
+    recommended: true
   },
   {
     id: 'ms-azuretools.vscode-docker',
@@ -37,66 +98,34 @@ const BUILTIN_FALLBACK_EXTENSIONS: VSCodeExtensionItem[] = [
     description: 'Makes it easy to create, manage, and debug containerized applications.',
     version: '2.0.0',
     categories: ['Other'],
-    installed: true,
-    enabled: true
-  },
-  {
-    id: 'vscjava.vscode-java-pack',
-    name: 'Extension Pack for Java',
-    publisher: 'Microsoft',
-    verified: true,
-    description: 'Popular extensions for Java development that provides IntelliSense, debugging, Maven and Gradle.',
-    version: '0.31.2',
-    categories: ['Programming Languages', 'Extension Packs'],
-    packCount: 6,
-    installed: true,
-    enabled: true
-  },
-  {
-    id: 'eamodio.gitlens',
-    name: 'GitLens — Git supercharged',
-    publisher: 'GitKraken',
-    verified: true,
-    description: 'Supercharge Git within VS Code — Visualize code authorship at a glance.',
-    version: '19.7.0',
-    categories: ['SCM Providers'],
-    activationMs: 63,
-    installed: true,
-    enabled: true
+    downloadCount: 35_000_000,
+    rating: 4.6,
+    recommended: true
   },
   {
     id: 'golang.go',
     name: 'Go',
     publisher: 'Go Team at Google',
     verified: true,
-    description: 'Rich Go language support for Visual Studio Code',
+    description: 'Rich Go language support with IntelliSense, testing, and debugging.',
     version: '0.58.0',
     categories: ['Programming Languages'],
-    installed: true,
-    enabled: true
+    downloadCount: 16_000_000,
+    rating: 4.7,
+    recommended: true
   },
   {
-    id: 'pawelborkar.jellyfish',
-    name: 'JellyFish Theme',
-    publisher: 'Pawel Borkar',
-    verified: false,
-    description: 'JellyFish: Theme your code editor will love.',
-    version: '0.0.4',
-    categories: ['Themes'],
-    installed: true,
-    enabled: true
-  },
-  {
-    id: 'ms-python.python',
-    name: 'Python',
+    id: 'vscjava.vscode-java-pack',
+    name: 'Extension Pack for Java',
     publisher: 'Microsoft',
     verified: true,
-    description: 'Python language support with extension access points for IntelliSense (Pylance), Debugging.',
-    version: '2026.10.0',
-    categories: ['Programming Languages'],
-    packCount: 3,
-    installed: true,
-    enabled: true
+    description: 'Popular extensions for Java development: IntelliSense, debugging, Maven & Gradle.',
+    version: '0.31.2',
+    categories: ['Programming Languages', 'Extension Packs'],
+    packCount: 6,
+    downloadCount: 34_000_000,
+    rating: 4.5,
+    recommended: true
   }
 ]
 
@@ -239,9 +268,9 @@ export const ExtensionsPanel: React.FC<{
     try {
       if (window.electronAPI?.extensionsListInstalled) {
         const list = await window.electronAPI.extensionsListInstalled()
-        setInstalledExts(list && list.length > 0 ? list : BUILTIN_FALLBACK_EXTENSIONS)
+        setInstalledExts(Array.isArray(list) ? list : [])
       } else {
-        setInstalledExts(BUILTIN_FALLBACK_EXTENSIONS)
+        setInstalledExts([])
       }
     } finally {
       setLoading(false)
@@ -346,7 +375,7 @@ export const ExtensionsPanel: React.FC<{
     const inst = isRecommendedFilter ? [] : installedExts.filter(matchesText)
     const rec = isInstalledFilter || isDisabledFilter
       ? []
-      : RECOMMENDED_EXTENSIONS.filter(
+      : [...POPULAR_CATALOG_EXTENSIONS, ...RECOMMENDED_EXTENSIONS].filter(
           (e) => !installedIds.has(e.id.toLowerCase()) && matchesText(e)
         )
     const remote =
@@ -552,7 +581,7 @@ export const ExtensionsPanel: React.FC<{
 
       {/* 2. Search Input with Inline Clear + Filter Presets */}
       <div className="p-2 border-b border-white/[0.06] shrink-0 relative">
-        <div className="flex items-center bg-[#1c1c1f]/80 border border-[#3c3c3c] focus-within:border-[#007acc] rounded-[2px] px-2 py-1 space-x-1">
+        <div className="flex items-center bg-[#252526] border border-[#3c3c3c] focus-within:border-[#0078d4] rounded-md px-2 py-1 space-x-1">
           <input
             type="text"
             value={search}
@@ -616,6 +645,15 @@ export const ExtensionsPanel: React.FC<{
           </div>
         )}
       </div>
+
+      {/* VS Code 3-segment sweeping blue progress bar while loading/searching Marketplace */}
+      {(loading || searchingRemote) && (
+        <div className="vscode-progress-track shrink-0">
+          <div className="vscode-progress-bit" />
+          <div className="vscode-progress-bit vscode-progress-bit-2" />
+          <div className="vscode-progress-bit vscode-progress-bit-3" />
+        </div>
+      )}
 
       {/* 3. Scrollable Collapsible Sections: Installed / Recommended / Marketplace */}
       <div className="flex-1 overflow-y-auto">
