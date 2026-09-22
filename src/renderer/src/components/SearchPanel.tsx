@@ -286,6 +286,15 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
         )}
       </div>
 
+      {/* VS Code 3-segment sweeping blue progress bar while searching */}
+      {isSearching && (
+        <div className="vscode-progress-track shrink-0">
+          <div className="vscode-progress-bit" />
+          <div className="vscode-progress-bit vscode-progress-bit-2" />
+          <div className="vscode-progress-bit vscode-progress-bit-3" />
+        </div>
+      )}
+
       {/* Results Tree */}
       <div className="flex-1 overflow-y-auto py-1">
         {results.map((file) => {
