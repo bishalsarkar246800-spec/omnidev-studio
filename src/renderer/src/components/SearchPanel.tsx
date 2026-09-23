@@ -297,6 +297,11 @@ export const SearchPanel: React.FC<SearchPanelProps> = ({
 
       {/* Results Tree */}
       <div className="flex-1 overflow-y-auto py-1">
+        {!projectPath && (
+          <div className="p-4 text-[11.5px] text-zinc-500 leading-relaxed">
+            You have not opened a folder yet. Open a folder from Explorer to search across project files.
+          </div>
+        )}
         {results.map((file) => {
           const isCollapsed = Boolean(collapsedFiles[file.filePath])
           const fileName = file.relativePath.split('/').pop() || file.relativePath
