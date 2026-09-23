@@ -26,7 +26,7 @@
 - **GitLens-Style Commit Graph & Diff Review:** Interactive commit graph (`GitLensPanel`), branch status tracking, staged/unstaged changes, and side-by-side `DiffReviewModal`.
 - **Integrated PTY Terminal:** Multi-tab native `zsh` shells powered by `node-pty` and `@xterm/xterm` with responsive fit and clickable web links.
 - **Web AI & Multi-Provider API Chat:** Embedded Web AI pane alongside configurable API chat backed by OS Keychain (`safeStorage`) encrypted key storage.
-- **Extensions, Live Preview & Docker Panel:** Browse/install `.vsix` extensions via Open-VSX, preview local dev servers in-app, and inspect Docker containers.
+- **Extensions, Live Preview & Docker Panel:** Clean fresh-start Open-VSX marketplace (zero pre-installed bloat, VS Code blue progress bar, Popular/Recommended catalog & `.vsix` install), live localhost preview, and Docker container controls.
 
 ---
 
