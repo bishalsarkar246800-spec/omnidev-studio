@@ -79,7 +79,7 @@ function getLanguageDisplay(filePath: string | null): string {
 }
 
 export default function App() {
-  const [projectPath, setProjectPath] = useState<string | null>('/Users/apple/Documents/CSE PROJECT/OmniDev-Studio')
+  const [projectPath, setProjectPath] = useState<string | null>(null)
   const [fileTree, setFileTree] = useState<FileNode[]>([])
   const [openTabs, setOpenTabs] = useState<string[]>([])
   const [activeFilePath, setActiveFilePath] = useState<string | null>(null)
@@ -1181,7 +1181,49 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Stacked Resizable Explorer + GitLens Commit Graph */}
+                        {/* Explorer Body: Authentic VS Code "No Folder Opened" Empty State vs Workspace Tree */}
+                        {!projectPath ? (
+                          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                            <div className="space-y-2.5">
+                              <p className="text-[12px] text-zinc-400 leading-relaxed">
+                                You have not yet opened a folder.
+                              </p>
+                              <button
+                                onClick={handleOpenFolder}
+                                className="w-full py-1.5 px-3 rounded-md bg-[#0078d4] hover:bg-[#1084d8] text-white text-[12px] font-medium transition-colors"
+                              >
+                                Open Folder
+                              </button>
+                              <button
+                                onClick={() => handleTriggerNewItem(null, 'folder')}
+                                className="w-full py-1.5 px-3 rounded-md bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-zinc-200 text-[12px] font-medium transition-colors"
+                              >
+                                New Folder
+                              </button>
+                            </div>
+
+                            {recentFolders.length > 0 && (
+                              <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+                                <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                                  Recent Folders
+                                </div>
+                                {recentFolders.slice(0, 5).map((folder) => (
+                                  <button
+                                    key={folder}
+                                    onClick={() => handleOpenFolderPath(folder)}
+                                    className="w-full text-left px-2 py-1 rounded-md hover:bg-white/[0.06] transition-colors group"
+                                    title={folder}
+                                  >
+                                    <div className="text-[12px] text-sky-400 group-hover:text-sky-300 truncate font-medium">
+                                      {folder.split('/').pop() || folder}
+                                    </div>
+                                    <div className="text-[10px] text-zinc-500 truncate">{folder}</div>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
                         <div className="flex-1 overflow-hidden flex flex-col">
                           <Group orientation="vertical">
                             <Panel
@@ -1299,6 +1341,7 @@ export default function App() {
                             </button>
                           )}
                         </div>
+                        )}
                       </div>
                     )}
 
@@ -2119,11 +2162,16 @@ export default function App() {
         activeFilePath={activeFilePath}
         activeFileContent={activeFilePath ? fileContents[activeFilePath] || '' : ''}
         projectPath={projectPath}
+        recentFolders={recentFolders}
         themes={POPULAR_THEMES}
         currentThemeId={selectedTheme}
         sidebarPosition={sidebarPosition}
         zenMode={zenMode}
         onSelectFile={handleSelectFile}
+        onOpenFolder={handleOpenFolder}
+        onOpenFolderPath={handleOpenFolderPath}
+        onNewFile={() => handleTriggerNewItem(projectPath, 'file')}
+        onNewFolder={() => handleTriggerNewItem(projectPath, 'folder')}
         onGoToLine={(line, column = 1) => {
           if (editorRef.current) {
             editorRef.current.revealPositionInCenter({ lineNumber: line, column })
