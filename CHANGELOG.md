@@ -2,6 +2,15 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.3.2] - 2026-12-13
+
+### Added
+- **Clean VS Code Startup ("No Folder Opened")**: Starts cleanly without auto-opening a hardcoded folder, showing VS Code's `Open Folder`, `New Folder`, and `Recent Folders` Explorer panel.
+- **VS Code 3-Segment Blue Progress Bars**: Authentic left-to-right animated blue sweeping progress indicators in both Search and Extensions panels while querying.
+- **VS Code Anchored `Cmd+P` Quick Open**: Top-anchored Quick Input bar with blue matched-character highlighting (`#2aaaff`) and quick folder/file actions when no workspace is open.
+- **Clean Extensions Marketplace**: Removed external `~/.vscode` auto-import and pre-installed fallbacks so OmniDev Studio starts at 0 installed extensions with a rich Popular catalog.
+- **`Cmd+W` Close Active Editor Shortcut**: Closes the current editor tab cleanly from keyboard.
+
 ## [1.3.1] - 2026-12-13
 
 ### Added
