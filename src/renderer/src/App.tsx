@@ -528,6 +528,12 @@ export default function App() {
           e.stopPropagation()
           setSplitFilePath((prev) => (prev ? null : activeFilePath))
         }
+      } else if (key === 'w' && !e.shiftKey) {
+        if (activeEditorView === 'file' && activeFilePath) {
+          e.preventDefault()
+          e.stopPropagation()
+          handleCloseActiveEditor()
+        }
       } else if (key === 's') {
         if (activeEditorView === 'file' && activeFilePath) {
           e.preventDefault()
