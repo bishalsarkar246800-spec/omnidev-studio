@@ -2,6 +2,13 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.3.3] - 2026-12-13
+
+### Added
+- **Official VS Code Extension Icons & Live Detail View**: Real official icons for Popular & Recommended extensions, live Open-VSX README/Changelog/metadata fetching, formatted Markdown `Details` / `Feature Contributions` / `Changelog` / `Runtime Status` tabs, and VS Code right-hand metadata sidebar.
+- **Full Windows x64 Support**: Windows NSIS `.exe` installer (`OmniDev-Studio-1.3.3-win-x64-Setup.exe`), Windows PowerShell PTY terminal, Windows in-app OTA self-updater (`Expand-Archive` + `robocopy`), and automated `windows-latest` GitHub Actions release job.
+- **Search Panel Polish**: Blue `Open Folder` CTA when no workspace is open alongside the 3-segment sweeping blue progress bar.
+
 ## [1.3.2] - 2026-12-13
 
 ### Added
