@@ -18,14 +18,16 @@ fi
 
 TAG="v${VERSION}"
 ZIP_PATH="dist/OmniDev-Studio-${VERSION}-arm64-mac.zip"
+PATCH_PATH="dist/OmniDev-Studio-${VERSION}-patch.zip"
 DMG_PATH="dist/OmniDev-Studio-${VERSION}-arm64.dmg"
 
 echo "==> Building OmniDev Studio ${TAG} (macOS arm64)..."
 npm run build
 ./node_modules/.bin/electron-builder --mac dir --arm64 -c.electronDist=node_modules/electron/dist
 
-echo "==> Packaging OTA ZIP (${ZIP_PATH})..."
-rm -f "$ZIP_PATH" "$DMG_PATH"
+echo "==> Packaging Fast-Patch ZIP (${PATCH_PATH}) & Full OTA ZIP (${ZIP_PATH})..."
+rm -f "$ZIP_PATH" "$PATCH_PATH" "$DMG_PATH"
+ditto -c -k --sequesterRsrc "dist/mac-arm64/OmniDev Studio.app/Contents/Resources/app.asar" "$PATCH_PATH"
 ditto -c -k --sequesterRsrc --keepParent "dist/mac-arm64/OmniDev Studio.app" "$ZIP_PATH"
 
 echo "==> Packaging macOS DMG (${DMG_PATH})..."
@@ -49,7 +51,7 @@ echo "==> Pushing main and tag ${TAG}..."
 git push origin main "$TAG"
 
 echo "==> Publishing GitHub Release ${TAG}..."
-gh release create "$TAG" "$DMG_PATH" "$ZIP_PATH" \
+gh release create "$TAG" "$DMG_PATH" "$ZIP_PATH" "$PATCH_PATH" \
   --title "OmniDev Studio ${TAG} (macOS Apple Silicon)" \
   --generate-notes \
   --latest
