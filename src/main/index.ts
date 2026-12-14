@@ -1607,38 +1607,94 @@ function fetchJsonOrHead(
   })
 }
 
+function getRemoteContentLength(urlStr: string): number {
+  if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
+    try {
+      const headers = execFileSync(
+        '/usr/bin/curl',
+        ['-sIL', '--ipv4', '--connect-timeout', '10', '--max-time', '15', urlStr],
+        { encoding: 'utf8', maxBuffer: 1024 * 1024 }
+      )
+      const matches = headers.match(/^content-length:\s*(\d+)/gim)
+      if (matches && matches.length > 0) {
+        const numMatch = matches[matches.length - 1].match(/(\d+)/)
+        const val = numMatch ? parseInt(numMatch[1], 10) : 0
+        if (val > 0) return val
+      }
+    } catch {
+      // fallback to 0
+    }
+  }
+  return 0
+}
+
 function downloadViaCurl(
   urlStr: string,
   destPath: string,
-  onProgress: (pct: number) => void
+  onProgress: (pct: number, detail?: string) => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (!isTrustedUpdateUrl(urlStr)) {
       reject(new Error('Blocked untrusted update download origin.'))
       return
     }
+    const totalBytes = getRemoteContentLength(urlStr)
+    let maxPct = 0
+    let lastBytes = 0
+    let lastTime = Date.now()
+
     const curl = spawn('/usr/bin/curl', [
-      '-fL',
+      '-fLsS',
       '--ipv4',
-      '--retry', '3',
+      '-C', '-',
+      '--retry', '5',
       '--retry-delay', '1',
-      '--connect-timeout', '20',
-      '-#',
+      '--retry-all-errors',
+      '--connect-timeout', '15',
+      '--speed-limit', '10240',
+      '--speed-time', '15',
       '-o', destPath,
       urlStr
     ])
+
     let errTail = ''
     curl.stderr.on('data', (chunk: Buffer) => {
-      const text = chunk.toString('utf8')
-      errTail = (errTail + text).slice(-400)
-      const matches = text.match(/(\d+(?:\.\d+)?)%/g)
-      if (matches && matches.length > 0) {
-        const last = parseFloat(matches[matches.length - 1])
-        if (!Number.isNaN(last)) onProgress(Math.min(99, Math.floor(last)))
-      }
+      errTail = (errTail + chunk.toString('utf8')).slice(-400)
     })
-    curl.on('error', reject)
+
+    // Poll real bytes written to disk — 100% monotonic, never glitches backwards (e.g. 13% -> 10%)
+    const pollTimer = setInterval(() => {
+      try {
+        if (!fs.existsSync(destPath)) return
+        const currentBytes = fs.statSync(destPath).size
+        const now = Date.now()
+        const dtSec = Math.max(0.2, (now - lastTime) / 1000)
+        const speedMBs = Math.max(0, (currentBytes - lastBytes) / (1024 * 1024) / dtSec)
+        lastBytes = currentBytes
+        lastTime = now
+
+        const mbDone = (currentBytes / (1024 * 1024)).toFixed(1)
+        if (totalBytes > 0) {
+          const rawPct = Math.min(99, Math.floor((currentBytes * 100) / totalBytes))
+          if (rawPct > maxPct) maxPct = rawPct
+          const mbTotal = (totalBytes / (1024 * 1024)).toFixed(1)
+          onProgress(maxPct, `${mbDone}/${mbTotal} MB · ${speedMBs.toFixed(1)} MB/s`)
+        } else {
+          if (maxPct < 95) maxPct = Math.min(95, maxPct + 1)
+          onProgress(maxPct, `${mbDone} MB · ${speedMBs.toFixed(1)} MB/s`)
+        }
+      } catch {
+        // ignore transient stat race
+      }
+    }, 350)
+
+    const cleanup = () => clearInterval(pollTimer)
+    curl.on('error', (err) => {
+      cleanup()
+      reject(err)
+    })
     curl.on('close', (code) => {
+      cleanup()
       if (code === 0 && fs.existsSync(destPath)) {
         onProgress(100)
         resolve()
@@ -1652,7 +1708,7 @@ function downloadViaCurl(
 async function downloadTrustedFile(
   urlStr: string,
   destPath: string,
-  onProgress: (pct: number) => void,
+  onProgress: (pct: number, detail?: string) => void,
   redirectsLeft = 6
 ): Promise<void> {
   if (!isTrustedUpdateUrl(urlStr)) {
@@ -1810,12 +1866,17 @@ ipcMain.handle('app:checkUpdate', async () => {
     if (redirected) {
       const latestVersion = redirected.tag
       const baseDl = `https://github.com/${OMNIDEV_GITHUB_REPO}/releases/download/v${latestVersion}`
+      const patchZipUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-patch.zip`
       const macZipUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64-mac.zip`
       const dmgUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64.dmg`
       const winZipUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64.zip`
       const winSetupUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64-Setup.exe`
-      const directZipUrl =
+      // Prefer tiny (~2 MB) app.asar fast-patch when published on the release; fall back to full archive
+      let directZipUrl =
         process.platform === 'darwin' ? macZipUrl : process.platform === 'win32' ? winZipUrl : null
+      if (process.platform === 'darwin' && getRemoteContentLength(patchZipUrl) > 0) {
+        directZipUrl = patchZipUrl
+      }
       return {
         ok: true,
         source: 'web-redirect',
@@ -1985,12 +2046,14 @@ ipcMain.handle('app:startUpdate', async (_event, downloadUrl: string, version: s
       const extractDir = join(tempDir, 'extracted')
       fs.mkdirSync(extractDir, { recursive: true })
 
-      await downloadTrustedFile(downloadUrl, archivePath, (pct) => {
+      await downloadTrustedFile(downloadUrl, archivePath, (pct, detail) => {
         updaterState = {
           ...updaterState,
           status: 'downloading',
-          percent: pct,
-          message: `Downloading v${version} (${pct}%)...`
+          percent: Math.max(updaterState.percent, pct),
+          message: detail
+            ? `Downloading v${version} (${Math.max(updaterState.percent, pct)}% · ${detail})`
+            : `Downloading v${version} (${Math.max(updaterState.percent, pct)}%)...`
         }
         broadcastUpdaterState()
       })
@@ -2006,14 +2069,16 @@ ipcMain.handle('app:startUpdate', async (_event, downloadUrl: string, version: s
       validateZipSafe(archivePath)
       if (process.platform === 'darwin') {
         execFileSync('ditto', ['-x', '-k', archivePath, extractDir])
+        const stagedPatchAsar = join(extractDir, 'app.asar')
         const stagedApp = findBundledAppDir(extractDir)
-        if (!stagedApp) throw new Error('No .app bundle found inside update archive.')
+        const stagedTarget = fs.existsSync(stagedPatchAsar) ? stagedPatchAsar : stagedApp
+        if (!stagedTarget) throw new Error('No .app bundle or app.asar patch found inside update archive.')
         updaterState = {
           status: 'ready',
           percent: 100,
           message: `OmniDev Studio v${version} is ready to install.`,
           version,
-          stagedTarget: stagedApp,
+          stagedTarget,
           tempDir
         }
       } else if (process.platform === 'win32') {
@@ -2073,19 +2138,26 @@ ipcMain.handle('app:applyUpdateAndRestart', async () => {
         message: 'Drag OmniDev Studio to Applications first before applying an in-place update.'
       }
     }
+    const isAsarPatch = updaterState.stagedTarget.endsWith('.asar')
     const helperPath = join(updaterState.tempDir, 'apply_omnidev_update.sh')
     const script = [
       '#!/bin/bash',
       `PID=${process.pid}`,
       `OLD_APP=${JSON.stringify(currentBundle)}`,
-      `NEW_APP=${JSON.stringify(updaterState.stagedTarget)}`,
+      `NEW_TARGET=${JSON.stringify(updaterState.stagedTarget)}`,
       `TEMP_DIR=${JSON.stringify(updaterState.tempDir)}`,
       'for i in $(seq 1 60); do',
       '  kill -0 "$PID" 2>/dev/null || break',
       '  sleep 0.2',
       'done',
-      'rm -rf "$OLD_APP"',
-      'ditto "$NEW_APP" "$OLD_APP"',
+      ...(isAsarPatch
+        ? [
+            'cp -f "$NEW_TARGET" "$OLD_APP/Contents/Resources/app.asar"'
+          ]
+        : [
+            'rm -rf "$OLD_APP"',
+            'ditto "$NEW_TARGET" "$OLD_APP"'
+          ]),
       'xattr -cr "$OLD_APP" 2>/dev/null || true',
       'codesign --deep --force --sign - "$OLD_APP" >/dev/null 2>&1 || true',
       'touch "$OLD_APP" 2>/dev/null || true',
