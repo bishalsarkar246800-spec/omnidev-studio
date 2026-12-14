@@ -2,6 +2,12 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.4.1] - 2026-12-16
+
+### Improved
+- **285x Smaller & Faster OTA Updates (`456 KB` Fast-Patch)**: Excluded already-bundled Vite renderer packages from `app.asar` (shrinking `app.asar` from `126 MB` to `2.5 MB`) and added `OmniDev-Studio-<ver>-patch.zip` (`~456 KB`) delta updates that download and apply in ~1–2 seconds.
+- **Zero-Glitch Resumable Downloader**: Replaced stderr percentage parsing with strictly monotonic disk-byte progress tracking (`MB/MB · MB/s`) and resumable `curl -C - --retry 5 --speed-limit` so update progress never jumps backwards (`13% → 10%`) or stalls.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added
