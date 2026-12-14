@@ -35,8 +35,10 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           ZIP_NAME="OmniDev-Studio-${VERSION}-arm64-mac.zip"
+          PATCH_NAME="OmniDev-Studio-${VERSION}-patch.zip"
           DMG_NAME="OmniDev-Studio-${VERSION}-arm64.dmg"
 
+          ditto -c -k --sequesterRsrc "dist/mac-arm64/OmniDev Studio.app/Contents/Resources/app.asar" "dist/${PATCH_NAME}"
           ditto -c -k --sequesterRsrc --keepParent "dist/mac-arm64/OmniDev Studio.app" "dist/${ZIP_NAME}"
 
           rm -rf dist/dmg-staging
@@ -48,6 +50,7 @@ jobs:
 
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "ZIP_PATH=dist/${ZIP_NAME}" >> "$GITHUB_ENV"
+          echo "PATCH_PATH=dist/${PATCH_NAME}" >> "$GITHUB_ENV"
           echo "DMG_PATH=dist/${DMG_NAME}" >> "$GITHUB_ENV"
 
       - name: Publish macOS Assets to GitHub Release
@@ -59,6 +62,7 @@ jobs:
           files: |
             ${{ env.DMG_PATH }}
             ${{ env.ZIP_PATH }}
+            ${{ env.PATCH_PATH }}
 
   release-windows-x64:
     runs-on: windows-latest
