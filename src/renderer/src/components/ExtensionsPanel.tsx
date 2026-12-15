@@ -261,10 +261,12 @@ function getFallbackBadge(ext: VSCodeExtensionItem) {
 }
 
 export const ExtensionsPanel: React.FC<{
+  projectPath?: string | null
   onSelectExtension?: (ext: VSCodeExtensionItem) => void
   onExtensionsUpdated?: () => void
-}> = ({ onSelectExtension, onExtensionsUpdated }) => {
+}> = ({ projectPath = null, onSelectExtension, onExtensionsUpdated }) => {
   const [installedExts, setInstalledExts] = useState<VSCodeExtensionItem[]>([])
+  const [workspaceRecIds, setWorkspaceRecIds] = useState<string[]>([])
   const [marketplaceExts, setMarketplaceExts] = useState<VSCodeExtensionItem[]>([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(false)
@@ -291,6 +293,17 @@ export const ExtensionsPanel: React.FC<{
   useEffect(() => {
     loadInstalled()
   }, [])
+
+  useEffect(() => {
+    if (!projectPath || !window.electronAPI?.readWorkspaceRecommendations) {
+      setWorkspaceRecIds([])
+      return
+    }
+    window.electronAPI
+      .readWorkspaceRecommendations(projectPath)
+      .then((ids) => setWorkspaceRecIds((ids || []).map((x) => x.toLowerCase())))
+      .catch(() => setWorkspaceRecIds([]))
+  }, [projectPath])
 
   // Query Open-VSX Marketplace when user types non-@ search query
   useEffect(() => {
@@ -366,10 +379,11 @@ export const ExtensionsPanel: React.FC<{
     const isInstalledFilter = q === '@installed'
     const isRecommendedFilter = q === '@recommended'
     const isDisabledFilter = q === '@disabled'
+    const sortMatch = q.match(/^@sort:(installs|rating|name)$/)
     const catMatch = q.match(/^@category:(.+)$/)
 
     const matchesText = (e: VSCodeExtensionItem) => {
-      if (!q || isInstalledFilter || isRecommendedFilter) return true
+      if (!q || isInstalledFilter || isRecommendedFilter || sortMatch) return true
       if (isDisabledFilter) return e.enabled === false
       if (catMatch) {
         const cat = catMatch[1].trim()
@@ -383,19 +397,37 @@ export const ExtensionsPanel: React.FC<{
       )
     }
 
-    const inst = isRecommendedFilter ? [] : installedExts.filter(matchesText)
-    const rec = isInstalledFilter || isDisabledFilter
-      ? []
-      : [...POPULAR_CATALOG_EXTENSIONS, ...RECOMMENDED_EXTENSIONS].filter(
-          (e) => !installedIds.has(e.id.toLowerCase()) && matchesText(e)
-        )
-    const remote =
+    const sortList = (list: VSCodeExtensionItem[]) => {
+      if (!sortMatch) return list
+      const by = sortMatch[1]
+      return [...list].sort((a, b) => {
+        if (by === 'installs') return (b.downloadCount || 0) - (a.downloadCount || 0)
+        if (by === 'rating') return (b.rating || 0) - (a.rating || 0)
+        return a.name.localeCompare(b.name)
+      })
+    }
+
+    const inst = sortList(isRecommendedFilter ? [] : installedExts.filter(matchesText))
+    const allCatalog = [...POPULAR_CATALOG_EXTENSIONS, ...RECOMMENDED_EXTENSIONS]
+    const rec = sortList(
+      isInstalledFilter || isDisabledFilter
+        ? []
+        : allCatalog
+            .filter((e) => !installedIds.has(e.id.toLowerCase()) && matchesText(e))
+            .sort((a, b) => {
+              const aWs = workspaceRecIds.includes(a.id.toLowerCase()) ? 1 : 0
+              const bWs = workspaceRecIds.includes(b.id.toLowerCase()) ? 1 : 0
+              return bWs - aWs
+            })
+    )
+    const remote = sortList(
       q && !q.startsWith('@')
         ? marketplaceExts.filter((e) => !installedIds.has(e.id.toLowerCase()))
         : []
+    )
 
     return { filteredInstalled: inst, filteredRecommended: rec, filteredMarketplace: remote }
-  }, [installedExts, marketplaceExts, installedIds, search])
+  }, [installedExts, marketplaceExts, installedIds, workspaceRecIds, search])
 
   const renderExtensionRow = (ext: VSCodeExtensionItem, isRecommendedCard = false) => {
     const fallback = getFallbackBadge(ext)
@@ -627,6 +659,9 @@ export const ExtensionsPanel: React.FC<{
               { label: 'Installed (@installed)', value: '@installed' },
               { label: 'Recommended (@recommended)', value: '@recommended' },
               { label: 'Disabled (@disabled)', value: '@disabled' },
+              { label: 'Sort: Most Popular (@sort:installs)', value: '@sort:installs' },
+              { label: 'Sort: Highest Rated (@sort:rating)', value: '@sort:rating' },
+              { label: 'Sort: Name (@sort:name)', value: '@sort:name' },
               { label: 'Languages (@category:languages)', value: '@category:programming languages' },
               { label: 'Themes (@category:themes)', value: '@category:themes' }
             ].map((opt) => (
