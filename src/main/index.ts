@@ -281,6 +281,48 @@ ipcMain.handle('fs:renameItem', async (_event, oldPath: string, newPath: string)
   return true
 })
 
+ipcMain.handle('fs:revealInFinder', async (_event, targetPath: string) => {
+  if (targetPath && fs.existsSync(targetPath)) {
+    shell.showItemInFolder(targetPath)
+    return true
+  }
+  return false
+})
+
+ipcMain.handle('fs:readWorkspaceRecommendations', async (_event, rootPath: string) => {
+  if (!rootPath) return []
+  const recPath = join(rootPath, '.vscode', 'extensions.json')
+  if (!fs.existsSync(recPath)) return []
+  try {
+    const raw = fs.readFileSync(recPath, 'utf8').replace(/\/\/.*$/gm, '')
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed.recommendations) ? parsed.recommendations : []
+  } catch {
+    return []
+  }
+})
+
+ipcMain.handle('git:getFileHistory', async (_event, projectPath: string, filePath: string) => {
+  if (!projectPath || !filePath || !fs.existsSync(projectPath)) return []
+  try {
+    const rel = path.relative(projectPath, filePath)
+    const out = execFileSync(
+      'git',
+      ['log', '-n', '20', '--pretty=format:%H|%h|%an|%ar|%s', '--', rel],
+      { cwd: projectPath, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 }
+    )
+    return out
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => {
+        const [hash, shortHash, author, relativeDate, ...msgParts] = line.split('|')
+        return { hash, shortHash, author, relativeDate, message: msgParts.join('|') }
+      })
+  } catch {
+    return []
+  }
+})
+
 const SEARCH_IGNORED_DIRS = new Set([
   'node_modules',
   '.git',
@@ -1284,14 +1326,77 @@ ipcMain.handle('extensions:getDetails', async (_event, extId: string) => {
     const data: any = JSON.parse(res.body)
     let readme = ''
     let changelog = ''
-    if (data.files?.readme) {
-      const r = await fetchJsonOrHead(data.files.readme, 'GET').catch(() => null)
-      if (r && r.status === 200) readme = r.body
+    let contributions: {
+      commands: { command: string; title: string; category?: string }[]
+      settings: { key: string; type?: string; default?: string; description?: string }[]
+      languages: { id: string; extensions: string[] }[]
+      keybindings: { command: string; key?: string; mac?: string }[]
+      themes: { label: string; uiTheme?: string }[]
+    } = { commands: [], settings: [], languages: [], keybindings: [], themes: [] }
+    let extensionDependencies: string[] = []
+    let extensionPack: string[] = []
+    let vscodeEngine = ''
+
+    const [readmeRes, changelogRes, manifestRes] = await Promise.all([
+      data.files?.readme ? fetchJsonOrHead(data.files.readme, 'GET').catch(() => null) : Promise.resolve(null),
+      data.files?.changelog ? fetchJsonOrHead(data.files.changelog, 'GET').catch(() => null) : Promise.resolve(null),
+      data.files?.manifest ? fetchJsonOrHead(data.files.manifest, 'GET').catch(() => null) : Promise.resolve(null)
+    ])
+
+    if (readmeRes && readmeRes.status === 200) readme = readmeRes.body
+    if (changelogRes && changelogRes.status === 200) changelog = changelogRes.body
+    if (manifestRes && manifestRes.status === 200) {
+      try {
+        const pkg = JSON.parse(manifestRes.body)
+        const c = pkg.contributes || {}
+        if (Array.isArray(c.commands)) {
+          contributions.commands = c.commands.slice(0, 60).map((cmd: any) => ({
+            command: String(cmd.command || ''),
+            title: String(cmd.title || cmd.command || ''),
+            category: cmd.category ? String(cmd.category) : undefined
+          }))
+        }
+        const configs = Array.isArray(c.configuration) ? c.configuration : c.configuration ? [c.configuration] : []
+        for (const cfg of configs) {
+          if (cfg?.properties && typeof cfg.properties === 'object') {
+            for (const [k, v] of Object.entries<any>(cfg.properties)) {
+              if (contributions.settings.length >= 60) break
+              contributions.settings.push({
+                key: k,
+                type: Array.isArray(v?.type) ? v.type.join(' | ') : v?.type ? String(v.type) : undefined,
+                default: v?.default !== undefined ? JSON.stringify(v.default) : undefined,
+                description: String(v?.markdownDescription || v?.description || '')
+              })
+            }
+          }
+        }
+        if (Array.isArray(c.languages)) {
+          contributions.languages = c.languages.slice(0, 30).map((l: any) => ({
+            id: String(l.id || ''),
+            extensions: Array.isArray(l.extensions) ? l.extensions.slice(0, 8) : []
+          }))
+        }
+        if (Array.isArray(c.keybindings)) {
+          contributions.keybindings = c.keybindings.slice(0, 30).map((kb: any) => ({
+            command: String(kb.command || ''),
+            key: kb.key ? String(kb.key) : undefined,
+            mac: kb.mac ? String(kb.mac) : undefined
+          }))
+        }
+        if (Array.isArray(c.themes)) {
+          contributions.themes = c.themes.slice(0, 20).map((t: any) => ({
+            label: String(t.label || ''),
+            uiTheme: t.uiTheme ? String(t.uiTheme) : undefined
+          }))
+        }
+        if (Array.isArray(pkg.extensionDependencies)) extensionDependencies = pkg.extensionDependencies
+        if (Array.isArray(pkg.extensionPack)) extensionPack = pkg.extensionPack
+        if (pkg.engines?.vscode) vscodeEngine = String(pkg.engines.vscode)
+      } catch {
+        // ignore malformed manifest
+      }
     }
-    if (data.files?.changelog) {
-      const c = await fetchJsonOrHead(data.files.changelog, 'GET').catch(() => null)
-      if (c && c.status === 200) changelog = c.body
-    }
+
     return {
       ok: true,
       iconUrl: data.files?.icon || null,
@@ -1308,7 +1413,11 @@ ipcMain.handle('extensions:getDetails', async (_event, extId: string) => {
       rating: data.averageRating || 0,
       reviewCount: data.reviewCount || 0,
       categories: data.categories || [],
-      tags: data.tags || []
+      tags: data.tags || [],
+      contributions,
+      extensionDependencies,
+      extensionPack,
+      vscodeEngine
     }
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Offline' }
@@ -1665,12 +1774,66 @@ ipcMain.handle('app:getVersion', async () => {
   return app.getVersion()
 })
 
+function resolveLatestTagViaWebRedirect(repo: string): { tag: string; releaseUrl: string } | null {
+  const latestUrl = `https://github.com/${repo}/releases/latest`
+  if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
+    try {
+      const headers = execFileSync(
+        '/usr/bin/curl',
+        ['-sI', '--ipv4', '--connect-timeout', '10', '--max-time', '15', latestUrl],
+        { encoding: 'utf8', maxBuffer: 1024 * 1024 }
+      )
+      const locMatch = headers.match(/^location:\s*(\S+)/im)
+      if (locMatch && locMatch[1]) {
+        const finalUrl = locMatch[1].trim()
+        const tagMatch = finalUrl.match(/\/releases\/tag\/v?([^/?#\s]+)/)
+        if (tagMatch && tagMatch[1]) {
+          return { tag: tagMatch[1].replace(/^[vV]/, ''), releaseUrl: finalUrl }
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return null
+}
+
 ipcMain.handle('app:checkUpdate', async () => {
   const currentVersion = app.getVersion()
   const overrideUrl = (process.env.OMNIDEV_UPDATE_API_URL || '').trim()
   const bundlePath = detectCurrentBundlePath()
   let lastError: string | null = null
 
+  // 1. Primary path (rate-limit-free): resolve github.com/<repo>/releases/latest 302 redirect via IPv4 curl
+  if (!overrideUrl) {
+    const redirected = resolveLatestTagViaWebRedirect(OMNIDEV_GITHUB_REPO)
+    if (redirected) {
+      const latestVersion = redirected.tag
+      const baseDl = `https://github.com/${OMNIDEV_GITHUB_REPO}/releases/download/v${latestVersion}`
+      const macZipUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64-mac.zip`
+      const dmgUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-arm64.dmg`
+      const winZipUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64.zip`
+      const winSetupUrl = `${baseDl}/OmniDev-Studio-${latestVersion}-win-x64-Setup.exe`
+      const directZipUrl =
+        process.platform === 'darwin' ? macZipUrl : process.platform === 'win32' ? winZipUrl : null
+      return {
+        ok: true,
+        source: 'web-redirect',
+        hasUpdate: isNewerVersion(latestVersion, currentVersion),
+        currentVersion,
+        latestVersion,
+        releaseTitle: `OmniDev Studio v${latestVersion}`,
+        releaseUrl: redirected.releaseUrl,
+        releaseNotes: '',
+        directZipUrl,
+        downloadUrl: process.platform === 'win32' ? winSetupUrl : dmgUrl,
+        canSelfUpdate: Boolean(bundlePath && directZipUrl),
+        error: null
+      }
+    }
+  }
+
+  // 2. Secondary path: GitHub REST API (used for overrideUrl or non-macOS)
   try {
     const apiUrl = overrideUrl || `https://api.github.com/repos/${OMNIDEV_GITHUB_REPO}/releases/latest`
     const res = await fetchJsonOrHead(apiUrl, 'GET')
