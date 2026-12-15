@@ -690,13 +690,23 @@ export const GitLensPanel: React.FC<{
   onRefresh?: () => void
   onSelectFile?: (fullPath: string) => void
   onPush?: () => void
-}> = ({ projectPath, gitStatus, onRefresh, onSelectFile, onPush }) => {
+  onOpenFullGraph?: () => void
+}> = ({ projectPath, gitStatus, onRefresh, onSelectFile, onPush, onOpenFullGraph }) => {
   return (
     <div className="flex flex-col h-full w-full overflow-hidden">
       <div className="px-3 py-1.5 border-b border-white/[0.06] flex items-center justify-between shrink-0">
         <span className="uppercase tracking-wider font-semibold text-gray-400 text-[10px]">
           GitLens: Commit Graph
         </span>
+        {onOpenFullGraph && (
+          <button
+            onClick={onOpenFullGraph}
+            className="text-[10px] px-1.5 py-0.5 rounded bg-[#0078d4]/25 hover:bg-[#0078d4] text-sky-300 hover:text-white transition-colors"
+            title="Open Full-Screen GitLens Commit Graph Tab"
+          >
+            Open Graph
+          </button>
+        )}
       </div>
 
       <div className="flex-1 overflow-hidden">
