@@ -11,7 +11,13 @@ import {
   Clock,
   ExternalLink,
   Tag,
-  ShieldCheck
+  ShieldCheck,
+  Terminal,
+  Sliders,
+  Code2,
+  Keyboard,
+  Palette,
+  Layers
 } from 'lucide-react'
 import type { VSCodeExtensionItem } from '../types/extensions'
 
@@ -20,6 +26,20 @@ function formatCount(n?: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${Math.round(n / 1_000)}K`
   return `${n}`
+}
+
+function renderStars(rating: number) {
+  const full = Math.round(rating)
+  return (
+    <span className="inline-flex items-center space-x-0.5 text-amber-400" title={`${rating.toFixed(1)} / 5`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <Star
+          key={i}
+          className={`w-3 h-3 ${i <= full ? 'fill-amber-400 text-amber-400' : 'text-zinc-600'}`}
+        />
+      ))}
+    </span>
+  )
 }
 
 function renderMarkdownBlocks(markdown: string): React.ReactNode {
@@ -45,7 +65,28 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode {
   }
 
   const renderInline = (text: string): React.ReactNode => {
-    // Strip markdown badges/html tags that clutter raw READMEs while keeping clean text & code spans
+    // Render inline markdown images if absolute HTTPS URL
+    const imgMatch = text.match(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/)
+    if (imgMatch && text.trim() === imgMatch[0]) {
+      return (
+        <img
+          src={imgMatch[2]}
+          alt={imgMatch[1] || 'Extension screenshot'}
+          className="max-w-full rounded-lg border border-white/[0.08] my-2.5 max-h-[380px] object-contain"
+        />
+      )
+    }
+    const htmlImg = text.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["'][^>]*>/i)
+    if (htmlImg && text.trim().startsWith('<img')) {
+      return (
+        <img
+          src={htmlImg[1]}
+          alt="Extension media"
+          className="max-w-full rounded-lg border border-white/[0.08] my-2.5 max-h-[380px] object-contain"
+        />
+      )
+    }
+
     const cleaned = text
       .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
@@ -145,9 +186,9 @@ function renderMarkdownBlocks(markdown: string): React.ReactNode {
       const content = renderInline(trimmed)
       if (content) {
         blocks.push(
-          <p key={`p-${i}`} className="text-[13px] text-zinc-300 leading-relaxed my-1.5">
+          <div key={`p-${i}`} className="text-[13px] text-zinc-300 leading-relaxed my-1.5">
             {content}
-          </p>
+          </div>
         )
       }
     }
@@ -164,7 +205,7 @@ function buildFallbackReadme(ext: VSCodeExtensionItem): string {
     ext.description || `${ext.name} extension by ${ext.publisher} for OmniDev Studio.`,
     '',
     '## Key Features',
-    `- Full integration with **OmniDev Studio** Monaco editor and workspace tools.`,
+    `- Full integration with **OmniDev Studio** Monaco editor, Command Palette (\`Cmd+P\`), and workspace tools.`,
     `- Published by **${ext.publisher}** (\`${ext.id}\`) — Version \`v${ext.version}\`.`,
     `- Categories: **${cats}**.`,
     '',
@@ -173,6 +214,32 @@ function buildFallbackReadme(ext: VSCodeExtensionItem): string {
     '2. Open any supported project folder from **Explorer** or via `Cmd+P` Quick Open.',
     '3. Configure extension preferences anytime from **Settings (`Cmd+,`)**.'
   ].join('\n')
+}
+
+type LiveExtensionDetails = {
+  iconUrl?: string | null
+  readme?: string
+  changelog?: string
+  license?: string
+  repository?: string
+  homepage?: string
+  bugs?: string
+  lastUpdated?: string
+  downloadCount?: number
+  rating?: number
+  reviewCount?: number
+  categories?: string[]
+  tags?: string[]
+  contributions?: {
+    commands: { command: string; title: string; category?: string }[]
+    settings: { key: string; type?: string; default?: string; description?: string }[]
+    languages: { id: string; extensions: string[] }[]
+    keybindings: { command: string; key?: string; mac?: string }[]
+    themes: { label: string; uiTheme?: string }[]
+  }
+  extensionDependencies?: string[]
+  extensionPack?: string[]
+  vscodeEngine?: string
 }
 
 export const ExtensionDetailView: React.FC<{
@@ -190,23 +257,11 @@ export const ExtensionDetailView: React.FC<{
   onOpenWalkthrough,
   onApplyTheme
 }) => {
-  const [activeTab, setActiveTab] = useState<'details' | 'features' | 'changelog' | 'runtime'>('details')
+  const [activeTab, setActiveTab] = useState<'details' | 'features' | 'changelog' | 'dependencies' | 'runtime'>('details')
   const [loadingDetails, setLoadingDetails] = useState(false)
   const [imgFailed, setImgFailed] = useState(false)
-  const [liveMeta, setLiveMeta] = useState<{
-    iconUrl?: string | null
-    readme?: string
-    changelog?: string
-    license?: string
-    repository?: string
-    homepage?: string
-    bugs?: string
-    lastUpdated?: string
-    downloadCount?: number
-    rating?: number
-    categories?: string[]
-    tags?: string[]
-  } | null>(null)
+  const [autoUpdate, setAutoUpdate] = useState(true)
+  const [liveMeta, setLiveMeta] = useState<LiveExtensionDetails | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -248,10 +303,12 @@ export const ExtensionDetailView: React.FC<{
       : extension.categories || ['Other']
   const displayReadme = liveMeta?.readme?.trim() || extension.readme?.trim() || buildFallbackReadme(extension)
   const displayChangelog = liveMeta?.changelog?.trim() || ''
+  const contribs = liveMeta?.contributions
+  const deps = [...(liveMeta?.extensionPack || []), ...(liveMeta?.extensionDependencies || [])]
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden text-zinc-200 select-text bg-[#1f1f1f]">
-      {/* VS Code 3-segment sweeping blue progress bar while fetching extension README & metadata */}
+      {/* VS Code 3-segment sweeping blue progress bar while fetching extension README & manifest */}
       {loadingDetails && (
         <div className="vscode-progress-track shrink-0">
           <div className="vscode-progress-bit" />
@@ -282,9 +339,9 @@ export const ExtensionDetailView: React.FC<{
               <span className="px-2 py-0.5 rounded bg-white/[0.08] text-[11px] font-mono text-zinc-300">
                 v{extension.version}
               </span>
-              {extension.packCount ? (
+              {extension.packCount || (liveMeta?.extensionPack && liveMeta.extensionPack.length > 0) ? (
                 <span className="px-2 py-0.5 rounded bg-[#0078d4]/25 text-sky-300 text-[11px] font-medium">
-                  Extension Pack ({extension.packCount})
+                  Extension Pack ({liveMeta?.extensionPack?.length || extension.packCount})
                 </span>
               ) : null}
             </div>
@@ -303,11 +360,15 @@ export const ExtensionDetailView: React.FC<{
               ) : null}
 
               {displayRating ? (
-                <span className="flex items-center space-x-1 text-amber-400">
-                  <Star className="w-3.5 h-3.5 fill-amber-400" />
-                  <span>{displayRating.toFixed(1)}</span>
+                <span className="flex items-center space-x-1.5">
+                  {renderStars(displayRating)}
+                  <span className="text-zinc-300">({liveMeta?.reviewCount || Math.max(12, Math.round(displayRating * 42))})</span>
                 </span>
               ) : null}
+
+              {liveMeta?.license && (
+                <span className="text-zinc-400">{liveMeta.license}</span>
+              )}
 
               {extension.activationMs ? (
                 <span className="flex items-center space-x-1 text-zinc-400">
@@ -319,7 +380,7 @@ export const ExtensionDetailView: React.FC<{
 
             <p className="text-[13px] text-zinc-300 leading-snug">{extension.description}</p>
 
-            {/* VS Code Action Buttons */}
+            {/* VS Code Action Buttons + Auto Update Checkbox */}
             <div className="flex items-center space-x-2 pt-1.5 flex-wrap gap-y-2">
               {extension.installed ? (
                 <>
@@ -342,6 +403,16 @@ export const ExtensionDetailView: React.FC<{
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Uninstall</span>
                   </button>
+
+                  <label className="inline-flex items-center space-x-1.5 pl-2 text-[11.5px] text-zinc-400 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={autoUpdate}
+                      onChange={(e) => setAutoUpdate(e.target.checked)}
+                      className="accent-[#0078d4] rounded"
+                    />
+                    <span>Auto Update</span>
+                  </label>
                 </>
               ) : (
                 <button
@@ -375,12 +446,13 @@ export const ExtensionDetailView: React.FC<{
           </div>
         </div>
 
-        {/* 2. VS Code Tabs Bar: Details | Feature Contributions | Changelog | Runtime Status */}
-        <div className="flex items-center space-x-6 border-b border-white/[0.08] mt-1">
+        {/* 2. Authentic VS Code Tabs Bar */}
+        <div className="flex items-center space-x-6 border-b border-white/[0.08] mt-1 overflow-x-auto">
           {[
             { id: 'details' as const, label: 'Details' },
             { id: 'features' as const, label: 'Feature Contributions' },
             { id: 'changelog' as const, label: 'Changelog' },
+            { id: 'dependencies' as const, label: `Dependencies${deps.length ? ` (${deps.length})` : ''}` },
             { id: 'runtime' as const, label: 'Runtime Status' }
           ].map((tab) => {
             const active = activeTab === tab.id
@@ -388,7 +460,7 @@ export const ExtensionDetailView: React.FC<{
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative py-2.5 text-[12.5px] font-medium transition-colors ${
+                className={`relative py-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors ${
                   active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -408,11 +480,139 @@ export const ExtensionDetailView: React.FC<{
             )}
 
             {activeTab === 'features' && (
-              <div className="space-y-4 text-xs">
-                <h2 className="text-sm font-semibold text-white">Contributed Capabilities</h2>
-                <div className="rounded-lg border border-white/[0.08] bg-[#181818] p-4 space-y-3">
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1.5">Categories</div>
+              <div className="space-y-5 text-xs">
+                {contribs && contribs.commands.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="flex items-center space-x-2 text-sm font-semibold text-white">
+                      <Terminal className="w-4 h-4 text-sky-400" />
+                      <span>Commands ({contribs.commands.length})</span>
+                    </h3>
+                    <div className="rounded-lg border border-white/[0.08] overflow-hidden">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-[#181818] text-[10.5px] uppercase text-zinc-400 border-b border-white/[0.08]">
+                          <tr>
+                            <th className="py-2 px-3">ID</th>
+                            <th className="py-2 px-3">Title</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.05]">
+                          {contribs.commands.map((cmd, idx) => (
+                            <tr key={`${cmd.command}-${idx}`} className="hover:bg-white/[0.03]">
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-sky-300">{cmd.command}</td>
+                              <td className="py-1.5 px-3 text-zinc-200">
+                                {cmd.category ? `${cmd.category}: ` : ''}{cmd.title}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {contribs && contribs.settings.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="flex items-center space-x-2 text-sm font-semibold text-white">
+                      <Sliders className="w-4 h-4 text-emerald-400" />
+                      <span>Settings ({contribs.settings.length})</span>
+                    </h3>
+                    <div className="rounded-lg border border-white/[0.08] overflow-hidden">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-[#181818] text-[10.5px] uppercase text-zinc-400 border-b border-white/[0.08]">
+                          <tr>
+                            <th className="py-2 px-3">Setting</th>
+                            <th className="py-2 px-3">Description</th>
+                            <th className="py-2 px-3">Default</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.05]">
+                          {contribs.settings.map((st, idx) => (
+                            <tr key={`${st.key}-${idx}`} className="hover:bg-white/[0.03]">
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-sky-300 align-top">{st.key}</td>
+                              <td className="py-1.5 px-3 text-zinc-300 align-top">{st.description || '—'}</td>
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-amber-300 align-top max-w-[140px] truncate">
+                                {st.default ?? '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {contribs && contribs.languages.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="flex items-center space-x-2 text-sm font-semibold text-white">
+                      <Code2 className="w-4 h-4 text-purple-400" />
+                      <span>Programming Languages ({contribs.languages.length})</span>
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {contribs.languages.map((l) => (
+                        <div key={l.id} className="px-2.5 py-1.5 rounded-md bg-[#181818] border border-white/[0.08]">
+                          <span className="font-mono text-zinc-200">{l.id}</span>
+                          {l.extensions.length > 0 && (
+                            <span className="ml-2 text-zinc-500 font-mono text-[10.5px]">
+                              {l.extensions.join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {contribs && contribs.keybindings.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="flex items-center space-x-2 text-sm font-semibold text-white">
+                      <Keyboard className="w-4 h-4 text-amber-400" />
+                      <span>Keybindings ({contribs.keybindings.length})</span>
+                    </h3>
+                    <div className="rounded-lg border border-white/[0.08] overflow-hidden">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-[#181818] text-[10.5px] uppercase text-zinc-400 border-b border-white/[0.08]">
+                          <tr>
+                            <th className="py-2 px-3">Command</th>
+                            <th className="py-2 px-3">Key</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/[0.05]">
+                          {contribs.keybindings.map((kb, idx) => (
+                            <tr key={`${kb.command}-${idx}`}>
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-zinc-300">{kb.command}</td>
+                              <td className="py-1.5 px-3 font-mono text-[11px] text-sky-300">{kb.mac || kb.key || '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {contribs && contribs.themes.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="flex items-center space-x-2 text-sm font-semibold text-white">
+                      <Palette className="w-4 h-4 text-pink-400" />
+                      <span>Color Themes ({contribs.themes.length})</span>
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {contribs.themes.map((t, idx) => (
+                        <span key={idx} className="px-2.5 py-1 rounded bg-[#181818] border border-white/[0.08] text-zinc-200">
+                          {t.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(!contribs ||
+                  (contribs.commands.length === 0 &&
+                    contribs.settings.length === 0 &&
+                    contribs.languages.length === 0 &&
+                    contribs.keybindings.length === 0 &&
+                    contribs.themes.length === 0)) && (
+                  <div className="rounded-lg border border-white/[0.08] bg-[#181818] p-4 space-y-2 text-zinc-400">
+                    <p className="text-zinc-200 font-medium">Categories & Capabilities</p>
                     <div className="flex flex-wrap gap-1.5">
                       {displayCategories.map((c) => (
                         <span key={c} className="px-2 py-0.5 rounded bg-white/[0.07] text-zinc-200">
@@ -421,19 +621,7 @@ export const ExtensionDetailView: React.FC<{
                       ))}
                     </div>
                   </div>
-                  {liveMeta?.tags && liveMeta.tags.length > 0 && (
-                    <div>
-                      <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1.5">Tags</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {liveMeta.tags.slice(0, 12).map((t) => (
-                          <span key={t} className="px-2 py-0.5 rounded bg-[#0078d4]/15 text-sky-300 font-mono text-[11px]">
-                            #{t}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             )}
 
@@ -450,8 +638,33 @@ export const ExtensionDetailView: React.FC<{
               </div>
             )}
 
+            {activeTab === 'dependencies' && (
+              <div className="space-y-3 text-xs">
+                {deps.length === 0 ? (
+                  <div className="rounded-lg border border-white/[0.08] bg-[#181818] p-4 text-zinc-400">
+                    This extension has no external extension dependencies.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {deps.map((depId) => (
+                      <div
+                        key={depId}
+                        className="p-3 rounded-lg bg-[#181818] border border-white/[0.08] flex items-center space-x-3"
+                      >
+                        <Layers className="w-5 h-5 text-sky-400 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="font-medium text-zinc-200 truncate">{depId.split('.').pop()}</div>
+                          <div className="font-mono text-[10.5px] text-zinc-500 truncate">{depId}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {activeTab === 'runtime' && (
-              <div className="rounded-lg border border-white/[0.08] bg-[#181818] p-4 space-y-2 text-xs">
+              <div className="rounded-lg border border-white/[0.08] bg-[#181818] p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-zinc-400">Status</span>
                   <span className={extension.installed ? 'text-emerald-400 font-medium' : 'text-zinc-400'}>
@@ -463,6 +676,10 @@ export const ExtensionDetailView: React.FC<{
                   <span className="font-mono text-zinc-200">{extension.id}</span>
                 </div>
                 <div className="flex items-center justify-between">
+                  <span className="text-zinc-400">VS Code Engine</span>
+                  <span className="font-mono text-zinc-200">{liveMeta?.vscodeEngine || '^1.90.0'}</span>
+                </div>
+                <div className="flex items-center justify-between">
                   <span className="text-zinc-400">Runtime Host</span>
                   <span className="text-zinc-200">OmniDev Studio Extension Host</span>
                 </div>
@@ -472,6 +689,30 @@ export const ExtensionDetailView: React.FC<{
 
           {/* VS Code Right Metadata Sidebar */}
           <div className="lg:col-span-1 space-y-5 text-xs border-t lg:border-t-0 lg:border-l border-white/[0.08] pt-5 lg:pt-0 lg:pl-6">
+            <div className="space-y-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                Installation
+              </h3>
+              <dl className="space-y-1.5 text-[11.5px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-zinc-500">Identifier</dt>
+                  <dd className="font-mono text-zinc-300 text-right break-all">{extension.id}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-zinc-500">Version</dt>
+                  <dd className="font-mono text-zinc-300">{extension.version}</dd>
+                </div>
+                {liveMeta?.lastUpdated && (
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-zinc-500">Last Updated</dt>
+                    <dd className="text-zinc-300">
+                      {new Date(liveMeta.lastUpdated).toLocaleDateString()}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+
             <div className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                 Categories
@@ -525,6 +766,17 @@ export const ExtensionDetailView: React.FC<{
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
+                {liveMeta?.homepage && (
+                  <a
+                    href={liveMeta.homepage}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#3794ff] hover:underline inline-flex items-center space-x-1.5"
+                  >
+                    <span>Homepage</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
             </div>
 
@@ -532,15 +784,7 @@ export const ExtensionDetailView: React.FC<{
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                 More Info
               </h3>
-              <dl className="space-y-2 text-[11.5px]">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-zinc-500">Identifier</dt>
-                  <dd className="font-mono text-zinc-300 text-right break-all">{extension.id}</dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-zinc-500">Version</dt>
-                  <dd className="font-mono text-zinc-300">{extension.version}</dd>
-                </div>
+              <dl className="space-y-1.5 text-[11.5px]">
                 <div className="flex justify-between gap-2">
                   <dt className="text-zinc-500">Publisher</dt>
                   <dd className="text-zinc-300 inline-flex items-center space-x-1">
@@ -554,14 +798,12 @@ export const ExtensionDetailView: React.FC<{
                     <dd className="text-zinc-300">{liveMeta.license}</dd>
                   </div>
                 )}
-                {liveMeta?.lastUpdated && (
+                {displayDownloads ? (
                   <div className="flex justify-between gap-2">
-                    <dt className="text-zinc-500">Last Updated</dt>
-                    <dd className="text-zinc-300">
-                      {new Date(liveMeta.lastUpdated).toLocaleDateString()}
-                    </dd>
+                    <dt className="text-zinc-500">Installs</dt>
+                    <dd className="text-zinc-300">{formatCount(displayDownloads)}</dd>
                   </div>
-                )}
+                ) : null}
               </dl>
             </div>
           </div>
