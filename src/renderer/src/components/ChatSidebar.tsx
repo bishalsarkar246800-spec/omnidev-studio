@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect, useMemo } from 'react'
 import {
   Send,
   Sparkles,
@@ -7,273 +7,708 @@ import {
   Copy,
   Check,
   FileText,
-  RotateCw,
-  FolderSync
+  FolderSync,
+  Plus,
+  History,
+  AtSign,
+  GitBranch,
+  FolderTree,
+  Square,
+  Wand2,
+  Bug,
+  Compass,
+  Code2,
+  X,
+  CheckCheck
 } from 'lucide-react'
+import type { FileNode } from './FileTree'
+import type { GitStatusData } from './GitLensPanel'
+
+type AgentMode = 'code' | 'architect' | 'ask' | 'debug'
 
 interface Message {
   role: 'user' | 'assistant'
   content: string
+  mode?: AgentMode
+  modelLabel?: string
+}
+
+interface ChatSession {
+  id: string
+  title: string
+  timestamp: string
+  messages: Message[]
+}
+
+interface AttachedContext {
+  id: string
+  type: 'file' | 'git' | 'workspace'
+  label: string
+  path?: string
 }
 
 interface ChatSidebarProps {
   activeFilePath: string | null
   activeFileContent: string
   projectPath: string | null
+  fileTree?: FileNode[]
+  gitStatus?: GitStatusData
   onApplyCodeToFile: (code: string) => void
   onOpenDiffReview: (proposedContent: string) => void
+}
+
+const MODE_META: Record<
+  AgentMode,
+  { label: string; icon: React.ReactNode; systemPrompt: string; color: string }
+> = {
+  code: {
+    label: 'Code',
+    icon: <Code2 className="w-3 h-3" />,
+    color: 'text-sky-400',
+    systemPrompt:
+      'You are OmniDev Code Agent (Claude Code / Codex / Kilo style). Write clean, production-ready code with concise explanations and complete fenced code blocks ready to apply.'
+  },
+  architect: {
+    label: 'Architect',
+    icon: <Compass className="w-3 h-3" />,
+    color: 'text-purple-400',
+    systemPrompt:
+      'You are OmniDev Architect Agent. Break requirements into clear architectural steps, file changes, interfaces, and trade-offs before writing code.'
+  },
+  debug: {
+    label: 'Debug',
+    icon: <Bug className="w-3 h-3" />,
+    color: 'text-amber-400',
+    systemPrompt:
+      'You are OmniDev Debug Agent. Identify root causes systematically, point to exact lines/conditions, and provide minimal, safe fixes.'
+  },
+  ask: {
+    label: 'Ask',
+    icon: <Sparkles className="w-3 h-3" />,
+    color: 'text-emerald-400',
+    systemPrompt:
+      'You are OmniDev Ask Agent. Answer questions concisely and accurately based on the attached workspace context.'
+  }
+}
+
+const PROVIDER_MODELS: Record<string, { label: string; models: string[] }> = {
+  claude: {
+    label: 'Claude Code',
+    models: ['claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022']
+  },
+  openai: {
+    label: 'Codex / OpenAI',
+    models: ['gpt-4o', 'o3-mini', 'gpt-4.1']
+  },
+  gemini: {
+    label: 'Gemini',
+    models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-1.5-flash']
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    models: ['deepseek-chat', 'deepseek-reasoner']
+  },
+  ollama: {
+    label: 'Ollama (Local)',
+    models: ['qwen2.5-coder', 'llama3', 'deepseek-r1']
+  }
+}
+
+const SLASH_COMMANDS = [
+  { cmd: '/fix', desc: 'Find and fix bugs in active file', mode: 'debug' as AgentMode },
+  { cmd: '/explain', desc: 'Explain how the active file works', mode: 'ask' as AgentMode },
+  { cmd: '/refactor', desc: 'Refactor active file for clarity & performance', mode: 'code' as AgentMode },
+  { cmd: '/tests', desc: 'Generate unit tests for active file', mode: 'code' as AgentMode },
+  { cmd: '/plan', desc: 'Create an architectural implementation plan', mode: 'architect' as AgentMode }
+]
+
+function flattenFilePaths(nodes: FileNode[], out: FileNode[] = []): FileNode[] {
+  for (const n of nodes) {
+    if (!n.isDirectory) out.push(n)
+    if (n.children) flattenFilePaths(n.children, out)
+  }
+  return out
 }
 
 export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   activeFilePath,
   activeFileContent,
   projectPath,
+  fileTree = [],
+  gitStatus,
   onApplyCodeToFile,
   onOpenDiffReview
 }) => {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: 'assistant',
-      content:
-        'Hello! I am your OmniDev AI Assistant. Select any model (Gemini, DeepSeek, ChatGPT, Claude, or Ollama) or tag `@file` in your prompt to get started.'
+  const [mode, setMode] = useState<AgentMode>('code')
+  const [provider, setProvider] = useState('claude')
+  const [model, setModel] = useState('claude-3-7-sonnet-20250219')
+  const [messages, setMessages] = useState<Message[]>([])
+  const [sessions, setSessions] = useState<ChatSession[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('omnidev_chat_sessions') || '[]')
+    } catch {
+      return []
     }
-  ])
+  })
+  const [showHistory, setShowHistory] = useState(false)
   const [input, setInput] = useState('')
-  const [provider, setProvider] = useState('gemini')
-  const [model, setModel] = useState('gemini-1.5-flash')
+  const [attachments, setAttachments] = useState<AttachedContext[]>([])
+  const [showMentionMenu, setShowMentionMenu] = useState(false)
+  const [mentionFilter, setMentionFilter] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const [appliedIndex, setAppliedIndex] = useState<number | null>(null)
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const stopStreamRef = useRef<(() => void) | null>(null)
+
+  const allFiles = useMemo(() => flattenFilePaths(fileTree), [fileTree])
 
   useEffect(() => {
-    scrollToBottom()
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  // Update default model on provider change
-  const handleProviderChange = (newProvider: string) => {
-    setProvider(newProvider)
-    switch (newProvider) {
-      case 'gemini':
-        setModel('gemini-1.5-flash')
-        break
-      case 'openai':
-        setModel('gpt-4o')
-        break
-      case 'deepseek':
-        setModel('deepseek-chat')
-        break
-      case 'claude':
-        setModel('claude-3-5-sonnet-20241022')
-        break
-      case 'ollama':
-        setModel('llama3')
-        break
+  const saveCurrentSession = (msgs: Message[]) => {
+    if (msgs.length === 0) return
+    const firstUser = msgs.find((m) => m.role === 'user')?.content || 'New Agent Chat'
+    const title = firstUser.slice(0, 48).replace(/\s+/g, ' ')
+    const session: ChatSession = {
+      id: `${Date.now()}`,
+      title,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      messages: msgs
     }
+    setSessions((prev) => {
+      const next = [session, ...prev].slice(0, 15)
+      localStorage.setItem('omnidev_chat_sessions', JSON.stringify(next))
+      return next
+    })
   }
 
-  const handleSend = () => {
-    if (!input.trim() || isStreaming) return
+  const handleNewChat = () => {
+    stopStreamRef.current?.()
+    setIsStreaming(false)
+    if (messages.length > 0) saveCurrentSession(messages)
+    setMessages([])
+    setAttachments([])
+    setShowHistory(false)
+  }
 
-    let promptText = input.trim()
+  const handleProviderChange = (newProvider: string) => {
+    setProvider(newProvider)
+    const first = PROVIDER_MODELS[newProvider]?.models[0]
+    if (first) setModel(first)
+  }
 
-    // Handle @file tagging
-    if (promptText.includes('@file') && activeFilePath) {
-      promptText = promptText.replace(
-        '@file',
-        `\n[Context: Active File (${activeFilePath})]:\n\`\`\`\n${activeFileContent.slice(0, 4000)}\n\`\`\`\n`
+  const addAttachment = (ctx: AttachedContext) => {
+    setAttachments((prev) => (prev.some((a) => a.id === ctx.id) ? prev : [...prev, ctx]))
+    setShowMentionMenu(false)
+    setMentionFilter('')
+  }
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id))
+  }
+
+  const handleStopStreaming = () => {
+    stopStreamRef.current?.()
+    stopStreamRef.current = null
+    setIsStreaming(false)
+  }
+
+  const handleSend = async (overridePrompt?: string) => {
+    const rawPrompt = (overridePrompt ?? input).trim()
+    if (!rawPrompt || isStreaming) return
+
+    let effectiveMode = mode
+    let promptText = rawPrompt
+
+    // Expand slash commands
+    for (const sc of SLASH_COMMANDS) {
+      if (promptText.startsWith(sc.cmd)) {
+        effectiveMode = sc.mode
+        setMode(sc.mode)
+        const rest = promptText.slice(sc.cmd.length).trim()
+        promptText = rest ? `${sc.desc}: ${rest}` : sc.desc
+        break
+      }
+    }
+
+    // Assemble context blocks from attachments + inline @file / @git / @workspace
+    const contextChunks: string[] = []
+    if ((promptText.includes('@file') || attachments.some((a) => a.type === 'file' && !a.path)) && activeFilePath) {
+      contextChunks.push(
+        `[Active File: ${activeFilePath}]\n\`\`\`\n${activeFileContent.slice(0, 6000)}\n\`\`\``
       )
     }
 
-    const newMessages: Message[] = [...messages, { role: 'user', content: promptText }]
-    setMessages(newMessages)
+    for (const att of attachments) {
+      if (att.type === 'file' && att.path && window.electronAPI?.readFile) {
+        try {
+          const content = await window.electronAPI.readFile(att.path)
+          contextChunks.push(`[File: ${att.label}]\n\`\`\`\n${content.slice(0, 5000)}\n\`\`\``)
+        } catch {
+          // ignore unreadable
+        }
+      } else if (att.type === 'git' && gitStatus) {
+        const changed = (gitStatus.changes || []).map((c) => `${c.status} ${c.path}`).join('\n')
+        contextChunks.push(
+          `[Git Status]\nBranch: ${gitStatus.branch}\nModified (${gitStatus.modified}):\n${changed || 'Clean'}`
+        )
+      } else if (att.type === 'workspace') {
+        const sample = allFiles
+          .slice(0, 60)
+          .map((f) => (projectPath ? f.path.replace(`${projectPath}/`, '') : f.name))
+          .join('\n')
+        contextChunks.push(`[Workspace Files (${projectPath || 'none'})]\n${sample}`)
+      }
+    }
+
+    if (promptText.includes('@git') && gitStatus && !attachments.some((a) => a.type === 'git')) {
+      const changed = (gitStatus.changes || []).map((c) => `${c.status} ${c.path}`).join('\n')
+      contextChunks.push(`[Git Status]\nBranch: ${gitStatus.branch}\n${changed || 'Clean'}`)
+    }
+
+    const apiContent =
+      contextChunks.length > 0 ? `${contextChunks.join('\n\n')}\n\nUser Request:\n${promptText}` : promptText
+
+    const displayUserMsg: Message = { role: 'user', content: rawPrompt, mode: effectiveMode }
+    const nextMessages: Message[] = [...messages, displayUserMsg]
+    setMessages([
+      ...nextMessages,
+      { role: 'assistant', content: '', mode: effectiveMode, modelLabel: `${PROVIDER_MODELS[provider]?.label || provider} · ${model}` }
+    ])
     setInput('')
     setIsStreaming(true)
 
-    // Add placeholder assistant message
-    setMessages((prev) => [...prev, { role: 'assistant', content: '' }])
+    const payloadMessages = [
+      { role: 'system', content: MODE_META[effectiveMode].systemPrompt },
+      ...messages.map((m) => ({ role: m.role, content: m.content })),
+      { role: 'user', content: apiContent }
+    ]
 
     let accumulatedResponse = ''
 
-    window.electronAPI?.aiChatStream(
-      {
-        provider,
-        model,
-        messages: newMessages.map((m) => ({ role: m.role, content: m.content }))
-      },
+    const cleanup = window.electronAPI?.aiChatStream(
+      { provider, model, messages: payloadMessages },
       (chunk) => {
         accumulatedResponse += chunk
         setMessages((prev) => {
           const updated = [...prev]
           updated[updated.length - 1] = {
-            role: 'assistant',
+            ...updated[updated.length - 1],
             content: accumulatedResponse
           }
           return updated
         })
       },
-      (fullResponse) => {
+      () => {
+        stopStreamRef.current = null
         setIsStreaming(false)
       },
       (error) => {
+        stopStreamRef.current = null
         setIsStreaming(false)
         setMessages((prev) => {
           const updated = [...prev]
           updated[updated.length - 1] = {
-            role: 'assistant',
-            content: `⚠️ ${error}`
+            ...updated[updated.length - 1],
+            content: `⚠️ ${error}\n\nTip: Configure your API key in Settings (⌘,) or switch to Ollama for 100% local models.`
           }
           return updated
         })
       }
     )
+    if (typeof cleanup === 'function') stopStreamRef.current = cleanup
   }
 
   const copyToClipboard = (text: string, index: number) => {
     navigator.clipboard.writeText(text)
     setCopiedIndex(index)
-    setTimeout(() => setCopiedIndex(null), 2000)
+    setTimeout(() => setCopiedIndex(null), 1800)
   }
 
   const extractCodeBlock = (markdown: string): string | null => {
-    const match = markdown.match(/```(?:[a-zA-Z]*\n)?([\s\S]*?)```/)
+    const match = markdown.match(/```(?:[a-zA-Z0-9_-]*\n)?([\s\S]*?)```/)
     return match ? match[1].trim() : null
   }
 
+  const filteredFilesForMention = useMemo(() => {
+    const q = mentionFilter.trim().toLowerCase()
+    return allFiles
+      .filter((f) => !q || f.name.toLowerCase().includes(q) || f.path.toLowerCase().includes(q))
+      .slice(0, 8)
+  }, [allFiles, mentionFilter])
+
+  const showSlashMenu = input.startsWith('/') && !input.includes(' ')
+
   return (
-    <div className="flex flex-col h-full w-full bg-[#111317] border-l border-zinc-800/80">
-      {/* Header controls */}
-      <div className="flex items-center justify-between px-3 py-2 bg-[#14171d] border-b border-zinc-800/80">
-        <div className="flex items-center space-x-1.5">
-          <Sparkles className="w-4 h-4 text-amber-400" />
-          <span className="text-xs font-semibold text-zinc-200">AI Assistant</span>
+    <div className="flex flex-col h-full w-full bg-[#181818] text-zinc-200 overflow-hidden select-none">
+      {/* 1. Claude Code / Kilo / Codex Style Header */}
+      <div className="px-2.5 py-2 bg-[#181818] border-b border-white/[0.08] space-y-2 shrink-0">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[#3794ff]" />
+            <span className="text-[11.5px] font-semibold text-zinc-100">AI Agent Chat</span>
+          </div>
+          <div className="flex items-center space-x-1">
+            <button
+              onClick={() => setShowHistory((h) => !h)}
+              title="Chat History"
+              className={`p-1 rounded-md transition-colors ${
+                showHistory ? 'bg-white/[0.12] text-white' : 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleNewChat}
+              title="New Agent Chat"
+              className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.08]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center space-x-1">
+        {/* Agent Mode Selector (Code | Architect | Debug | Ask) */}
+        <div className="grid grid-cols-4 gap-1 bg-black/30 p-0.5 rounded-lg border border-white/[0.06]">
+          {(['code', 'architect', 'debug', 'ask'] as AgentMode[]).map((m) => {
+            const active = mode === m
+            return (
+              <button
+                key={m}
+                onClick={() => setMode(m)}
+                className={`flex items-center justify-center space-x-1 py-1 rounded-md text-[10.5px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[#0078d4]/25 text-white border border-[#0078d4]/50'
+                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                }`}
+              >
+                <span className={MODE_META[m].color}>{MODE_META[m].icon}</span>
+                <span>{MODE_META[m].label}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Provider & Model Picker */}
+        <div className="flex items-center space-x-1.5">
           <select
             value={provider}
             onChange={(e) => handleProviderChange(e.target.value)}
-            className="bg-[#181b21] border border-zinc-700/80 text-zinc-200 text-[11px] rounded px-1.5 py-0.5 outline-none"
+            className="bg-[#252526] border border-white/[0.1] text-zinc-200 text-[11px] rounded-md px-2 py-1 outline-none cursor-pointer"
           >
-            <option value="gemini">Gemini</option>
-            <option value="deepseek">DeepSeek</option>
-            <option value="openai">OpenAI</option>
-            <option value="claude">Claude</option>
-            <option value="ollama">Ollama</option>
+            {Object.entries(PROVIDER_MODELS).map(([key, info]) => (
+              <option key={key} value={key} className="bg-[#1e1e1e]">
+                {info.label}
+              </option>
+            ))}
           </select>
 
-          <input
-            type="text"
+          <select
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            className="w-24 bg-[#181b21] border border-zinc-700/80 text-zinc-200 text-[11px] rounded px-1.5 py-0.5 outline-none"
-            placeholder="model id"
-          />
+            className="flex-1 min-w-0 bg-[#252526] border border-white/[0.1] text-zinc-200 text-[11px] rounded-md px-2 py-1 outline-none cursor-pointer font-mono"
+          >
+            {(PROVIDER_MODELS[provider]?.models || [model]).map((m) => (
+              <option key={m} value={m} className="bg-[#1e1e1e]">
+                {m}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      {/* Messages list */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {messages.map((m, idx) => {
-          const codeBlock = m.role === 'assistant' ? extractCodeBlock(m.content) : null
+      {/* VS Code 3-segment sweeping blue progress bar while streaming */}
+      {isStreaming && (
+        <div className="vscode-progress-track shrink-0">
+          <div className="vscode-progress-bit" />
+          <div className="vscode-progress-bit vscode-progress-bit-2" />
+          <div className="vscode-progress-bit vscode-progress-bit-3" />
+        </div>
+      )}
 
-          return (
-            <div
-              key={idx}
-              className={`flex flex-col space-y-1 text-xs ${
-                m.role === 'user' ? 'items-end' : 'items-start'
-              }`}
-            >
-              <div className="flex items-center space-x-1 text-gray-500 text-[10px]">
-                {m.role === 'user' ? <User className="w-3 h-3" /> : <Bot className="w-3 h-3 text-indigo-400" />}
-                <span>{m.role === 'user' ? 'You' : `${provider} (${model})`}</span>
-              </div>
-
-              <div
-                className={`p-2.5 rounded-lg max-w-[95%] leading-relaxed break-words whitespace-pre-wrap ${
-                  m.role === 'user'
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-[#121620] text-gray-200 border border-[#1e2430]'
-                }`}
+      {/* Optional History Drawer */}
+      {showHistory ? (
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="flex items-center justify-between text-[10.5px] uppercase tracking-wider text-zinc-500 font-semibold">
+            <span>Recent Agent Chats</span>
+            <button onClick={() => setShowHistory(false)} className="text-zinc-400 hover:text-white">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {sessions.length === 0 ? (
+            <div className="text-xs text-zinc-500 py-6 text-center">No saved chat sessions yet.</div>
+          ) : (
+            sessions.map((s) => (
+              <button
+                key={s.id}
+                onClick={() => {
+                  setMessages(s.messages)
+                  setShowHistory(false)
+                }}
+                className="w-full text-left p-2.5 rounded-lg bg-[#252526]/70 hover:bg-[#252526] border border-white/[0.06] space-y-1"
               >
-                {m.content}
+                <div className="text-xs text-zinc-200 truncate font-medium">{s.title}</div>
+                <div className="text-[10px] text-zinc-500">
+                  {s.messages.length} messages · {s.timestamp}
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      ) : (
+        /* 2. Messages Feed or Empty Starter Cards */
+        <div className="flex-1 overflow-y-auto p-3 space-y-3 select-text">
+          {messages.length === 0 ? (
+            <div className="h-full flex flex-col justify-center space-y-4 px-1">
+              <div className="text-center space-y-1.5">
+                <div className="w-10 h-10 mx-auto rounded-xl bg-[#0078d4]/15 border border-[#0078d4]/30 flex items-center justify-center">
+                  <Wand2 className="w-5 h-5 text-[#3794ff]" />
+                </div>
+                <h3 className="text-sm font-semibold text-white">OmniDev Agent</h3>
+                <p className="text-[11.5px] text-zinc-400 leading-relaxed">
+                  Claude Code, Codex, Kilo &amp; Ollama workflows — type <code className="text-sky-300">@</code> for files/git or <code className="text-sky-300">/</code> for commands.
+                </p>
               </div>
 
-              {codeBlock && (
-                <div className="flex items-center space-x-2 pt-1">
+              <div className="grid grid-cols-1 gap-1.5">
+                {[
+                  { label: 'Explain active file', prompt: '/explain' },
+                  { label: 'Find bugs & edge cases', prompt: '/fix' },
+                  { label: 'Refactor for clarity', prompt: '/refactor' },
+                  { label: 'Write unit tests', prompt: '/tests' }
+                ].map((starter) => (
                   <button
-                    onClick={() => copyToClipboard(codeBlock, idx)}
-                    className="flex items-center space-x-1 text-[11px] text-gray-400 hover:text-white px-2 py-0.5 bg-[#161a23] border border-[#1e2430] rounded"
+                    key={starter.label}
+                    onClick={() => handleSend(starter.prompt)}
+                    className="w-full text-left px-3 py-2 rounded-lg bg-[#252526]/80 hover:bg-[#2a2d2e] border border-white/[0.07] text-[11.5px] text-zinc-300 hover:text-white flex items-center justify-between transition-colors"
                   >
-                    {copiedIndex === idx ? (
-                      <>
-                        <Check className="w-3 h-3 text-emerald-400" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" />
-                        <span>Copy Code</span>
-                      </>
-                    )}
+                    <span>{starter.label}</span>
+                    <span className="font-mono text-[10px] text-sky-400">{starter.prompt}</span>
                   </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((m, idx) => {
+              const codeBlock = m.role === 'assistant' ? extractCodeBlock(m.content) : null
+              return (
+                <div
+                  key={idx}
+                  className={`flex flex-col space-y-1 text-xs ${
+                    m.role === 'user' ? 'items-end' : 'items-start'
+                  }`}
+                >
+                  <div className="flex items-center space-x-1.5 text-zinc-500 text-[10px]">
+                    {m.role === 'user' ? (
+                      <User className="w-3 h-3" />
+                    ) : (
+                      <Bot className="w-3 h-3 text-[#3794ff]" />
+                    )}
+                    <span>{m.role === 'user' ? 'You' : m.modelLabel || `${provider} · ${model}`}</span>
+                  </div>
 
-                  {activeFilePath && (
-                    <button
-                      onClick={() => onOpenDiffReview(codeBlock)}
-                      className="flex items-center space-x-1 text-[11px] text-indigo-300 hover:text-white px-2 py-0.5 bg-indigo-950/60 border border-indigo-800/40 rounded"
-                    >
-                      <FolderSync className="w-3 h-3" />
-                      <span>Review Diff</span>
-                    </button>
+                  <div
+                    className={`p-2.5 rounded-xl max-w-[96%] leading-relaxed break-words whitespace-pre-wrap ${
+                      m.role === 'user'
+                        ? 'bg-[#0078d4] text-white'
+                        : 'bg-[#1f1f1f] text-zinc-200 border border-white/[0.08]'
+                    }`}
+                  >
+                    {m.content || (isStreaming && idx === messages.length - 1 ? 'Thinking...' : '')}
+                  </div>
+
+                  {codeBlock && (
+                    <div className="flex items-center flex-wrap gap-1.5 pt-0.5">
+                      <button
+                        onClick={() => copyToClipboard(codeBlock, idx)}
+                        className="flex items-center space-x-1 text-[10.5px] text-zinc-300 hover:text-white px-2 py-0.5 bg-[#252526] border border-white/[0.08] rounded-md"
+                      >
+                        {copiedIndex === idx ? (
+                          <>
+                            <Check className="w-3 h-3 text-emerald-400" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+
+                      {activeFilePath && (
+                        <>
+                          <button
+                            onClick={() => onOpenDiffReview(codeBlock)}
+                            className="flex items-center space-x-1 text-[10.5px] text-sky-300 hover:text-white px-2 py-0.5 bg-[#0078d4]/20 border border-[#0078d4]/40 rounded-md"
+                          >
+                            <FolderSync className="w-3 h-3" />
+                            <span>Review Diff</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              onApplyCodeToFile(codeBlock)
+                              setAppliedIndex(idx)
+                              setTimeout(() => setAppliedIndex(null), 1800)
+                            }}
+                            className="flex items-center space-x-1 text-[10.5px] text-emerald-300 hover:text-white px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 rounded-md"
+                          >
+                            <CheckCheck className="w-3 h-3" />
+                            <span>{appliedIndex === idx ? 'Applied' : 'Apply'}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-          )
-        })}
-        <div ref={messagesEndRef} />
-      </div>
+              )
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+      )}
 
-      {/* Input box */}
-      <div className="p-2.5 bg-[#0e1117] border-t border-[#1e2430] space-y-1.5">
-        {activeFilePath && (
-          <div className="flex items-center space-x-1 text-[11px] text-gray-400">
-            <FileText className="w-3 h-3 text-indigo-400" />
-            <span className="truncate max-w-[200px]">{activeFilePath.split('/').pop()}</span>
-            <button
-              onClick={() => setInput((prev) => `${prev} @file `)}
-              className="text-indigo-400 hover:underline ml-1"
-            >
-              + Tag @file
-            </button>
+      {/* 3. Prompt Composer with @Context Pills & /Slash Menu */}
+      <div className="p-2.5 bg-[#181818] border-t border-white/[0.08] space-y-2 relative shrink-0">
+        {/* Slash Command Popover */}
+        {showSlashMenu && (
+          <div className="absolute bottom-full left-2.5 right-2.5 mb-1.5 rounded-xl border border-white/[0.12] bg-[#252526] shadow-2xl p-1 z-30">
+            {SLASH_COMMANDS.filter((s) => s.cmd.startsWith(input.toLowerCase())).map((sc) => (
+              <button
+                key={sc.cmd}
+                onClick={() => {
+                  setInput(`${sc.cmd} `)
+                  setMode(sc.mode)
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[#04395e] text-left text-xs"
+              >
+                <span className="font-mono text-sky-300">{sc.cmd}</span>
+                <span className="text-[11px] text-zinc-400 truncate ml-2">{sc.desc}</span>
+              </button>
+            ))}
           </div>
         )}
 
-        <div className="flex items-center space-x-1.5">
+        {/* @ Mention Context Popover */}
+        {showMentionMenu && (
+          <div className="absolute bottom-full left-2.5 right-2.5 mb-1.5 rounded-xl border border-white/[0.12] bg-[#252526] shadow-2xl p-1.5 z-30 space-y-1 max-h-60 overflow-y-auto">
+            <input
+              type="text"
+              value={mentionFilter}
+              onChange={(e) => setMentionFilter(e.target.value)}
+              placeholder="Filter files or context..."
+              autoFocus
+              className="w-full bg-[#181818] border border-white/[0.1] rounded-md px-2 py-1 text-[11px] text-zinc-200 outline-none"
+            />
+            {activeFilePath && (
+              <button
+                onClick={() =>
+                  addAttachment({
+                    id: 'active-file',
+                    type: 'file',
+                    label: `@file (${activeFilePath.split('/').pop()})`
+                  })
+                }
+                className="w-full flex items-center space-x-2 px-2 py-1.5 rounded-md hover:bg-[#04395e] text-xs text-zinc-200"
+              >
+                <FileText className="w-3.5 h-3.5 text-sky-400" />
+                <span>@file — Active File ({activeFilePath.split('/').pop()})</span>
+              </button>
+            )}
+            <button
+              onClick={() => addAttachment({ id: 'git-status', type: 'git', label: '@git status' })}
+              className="w-full flex items-center space-x-2 px-2 py-1.5 rounded-md hover:bg-[#04395e] text-xs text-zinc-200"
+            >
+              <GitBranch className="w-3.5 h-3.5 text-emerald-400" />
+              <span>@git — Branch &amp; Modified Files</span>
+            </button>
+            <button
+              onClick={() => addAttachment({ id: 'workspace-tree', type: 'workspace', label: '@workspace' })}
+              className="w-full flex items-center space-x-2 px-2 py-1.5 rounded-md hover:bg-[#04395e] text-xs text-zinc-200"
+            >
+              <FolderTree className="w-3.5 h-3.5 text-amber-400" />
+              <span>@workspace — Project File Tree</span>
+            </button>
+            {filteredFilesForMention.map((f) => (
+              <button
+                key={f.path}
+                onClick={() => addAttachment({ id: f.path, type: 'file', label: f.name, path: f.path })}
+                className="w-full flex items-center justify-between px-2 py-1 rounded-md hover:bg-[#04395e] text-xs text-zinc-300"
+              >
+                <span className="truncate">{f.name}</span>
+                <span className="text-[10px] text-zinc-500 truncate ml-2">
+                  {projectPath ? f.path.replace(`${projectPath}/`, '') : f.path}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Attached Context Chips */}
+        <div className="flex items-center flex-wrap gap-1">
+          <button
+            onClick={() => setShowMentionMenu((v) => !v)}
+            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[10.5px] text-zinc-300"
+          >
+            <AtSign className="w-3 h-3 text-sky-400" />
+            <span>Add Context</span>
+          </button>
+
+          {attachments.map((att) => (
+            <span
+              key={att.id}
+              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-[#0078d4]/20 border border-[#0078d4]/40 text-[10.5px] text-sky-200"
+            >
+              <span className="max-w-[130px] truncate">{att.label}</span>
+              <button onClick={() => removeAttachment(att.id)} className="hover:text-white">
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+
+        {/* Input Box */}
+        <div className="flex items-end space-x-1.5 bg-[#252526] border border-white/[0.1] focus-within:border-[#0078d4] rounded-xl p-1.5">
           <textarea
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value
+              setInput(val)
+              if (val.endsWith('@')) setShowMentionMenu(true)
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Escape') {
+                setShowMentionMenu(false)
+              } else if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 handleSend()
               }
             }}
-            placeholder="Ask anything or generate code... (Shift+Enter for newline)"
+            placeholder={`Ask ${PROVIDER_MODELS[provider]?.label || provider} (${MODE_META[mode].label} mode)...`}
             rows={2}
-            className="flex-1 bg-[#090a0f] border border-[#1e2430] focus:border-indigo-500 rounded p-2 text-xs text-gray-200 outline-none resize-none"
+            className="flex-1 bg-transparent px-1.5 py-0.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none resize-none"
           />
-          <button
-            onClick={handleSend}
-            disabled={isStreaming}
-            className="p-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded transition-colors"
-          >
-            {isStreaming ? <RotateCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          </button>
+          {isStreaming ? (
+            <button
+              onClick={handleStopStreaming}
+              title="Stop Generating"
+              className="p-2 bg-red-600/90 hover:bg-red-500 text-white rounded-lg transition-colors shrink-0"
+            >
+              <Square className="w-3.5 h-3.5 fill-white" />
+            </button>
+          ) : (
+            <button
+              onClick={() => handleSend()}
+              disabled={!input.trim()}
+              title="Send (Enter)"
+              className="p-2 bg-[#0078d4] hover:bg-[#1084d8] disabled:opacity-40 text-white rounded-lg transition-colors shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </div>
