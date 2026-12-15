@@ -53,6 +53,12 @@ export interface ElectronAPI {
   createDirectory: (dirPath: string) => Promise<boolean>
   deleteItem: (targetPath: string) => Promise<boolean>
   renameItem: (oldPath: string, newPath: string) => Promise<boolean>
+  revealInFinder: (targetPath: string) => Promise<boolean>
+  readWorkspaceRecommendations: (rootPath: string) => Promise<string[]>
+  gitGetFileHistory: (
+    projectPath: string,
+    filePath: string
+  ) => Promise<{ hash: string; shortHash: string; author: string; relativeDate: string; message: string }[]>
   searchWorkspace: (
     rootPath: string,
     query: string,
@@ -175,6 +181,16 @@ export interface ElectronAPI {
     reviewCount?: number
     categories?: string[]
     tags?: string[]
+    contributions?: {
+      commands: { command: string; title: string; category?: string }[]
+      settings: { key: string; type?: string; default?: string; description?: string }[]
+      languages: { id: string; extensions: string[] }[]
+      keybindings: { command: string; key?: string; mac?: string }[]
+      themes: { label: string; uiTheme?: string }[]
+    }
+    extensionDependencies?: string[]
+    extensionPack?: string[]
+    vscodeEngine?: string
     error?: string
   }>
   extensionsInstallMarketplace: (ext: VSCodeExtensionItem) => Promise<boolean>
@@ -261,6 +277,11 @@ const api: ElectronAPI = {
   createDirectory: (dirPath: string) => ipcRenderer.invoke('fs:createDirectory', dirPath),
   deleteItem: (targetPath: string) => ipcRenderer.invoke('fs:deleteItem', targetPath),
   renameItem: (oldPath: string, newPath: string) => ipcRenderer.invoke('fs:renameItem', oldPath, newPath),
+  revealInFinder: (targetPath: string) => ipcRenderer.invoke('fs:revealInFinder', targetPath),
+  readWorkspaceRecommendations: (rootPath: string) =>
+    ipcRenderer.invoke('fs:readWorkspaceRecommendations', rootPath),
+  gitGetFileHistory: (projectPath: string, filePath: string) =>
+    ipcRenderer.invoke('git:getFileHistory', projectPath, filePath),
   searchWorkspace: (rootPath, query, options) =>
     ipcRenderer.invoke('fs:searchWorkspace', rootPath, query, options),
   replaceInWorkspace: (rootPath, query, replacement, options) =>
