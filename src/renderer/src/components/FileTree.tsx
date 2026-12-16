@@ -36,6 +36,7 @@ interface FileTreeProps {
   activeFilePath: string | null
   onSelectFile: (path: string) => void
   onCreateFile: (parentPath: string) => void
+  onCreateFolder?: (parentPath: string) => void
   onDeleteFile: (path: string) => void
 }
 
@@ -99,8 +100,10 @@ export const FileTree: React.FC<FileTreeProps> = ({
   activeFilePath,
   onSelectFile,
   onCreateFile,
+  onCreateFolder,
   onDeleteFile
 }) => {
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; node: FileNode } | null>(null)
   // Build map of relative paths & folder containment for git indicators
   const { exactMap, folderSet } = useMemo(() => {
     const exact = new Map<string, string>()
@@ -127,7 +130,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
   }, [gitChanges, projectPath])
 
   return (
-    <div className="flex flex-col text-xs select-none">
+    <div className="flex flex-col text-xs select-none" onClick={() => ctxMenu && setCtxMenu(null)}>
       {files.map((node) => (
         <FileTreeItem
           key={node.path}
@@ -138,9 +141,97 @@ export const FileTree: React.FC<FileTreeProps> = ({
           onSelectFile={onSelectFile}
           onCreateFile={onCreateFile}
           onDeleteFile={onDeleteFile}
+          onContextMenu={(e, n) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setCtxMenu({ x: e.clientX, y: e.clientY, node: n })
+          }}
           depth={0}
         />
       ))}
+
+      {ctxMenu && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setCtxMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setCtxMenu(null)
+          }}
+        >
+          <div
+            className="fixed w-48 rounded-lg border border-white/[0.12] bg-[#252526] shadow-2xl py-1 text-[11.5px] text-zinc-200 z-50"
+            style={{ top: Math.min(ctxMenu.y, window.innerHeight - 220), left: Math.min(ctxMenu.x, window.innerWidth - 200) }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {ctxMenu.node.isDirectory && (
+              <>
+                <button
+                  onClick={() => {
+                    onCreateFile(ctxMenu.node.path)
+                    setCtxMenu(null)
+                  }}
+                  className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+                >
+                  New File...
+                </button>
+                {onCreateFolder && (
+                  <button
+                    onClick={() => {
+                      onCreateFolder(ctxMenu.node.path)
+                      setCtxMenu(null)
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+                  >
+                    New Folder...
+                  </button>
+                )}
+                <div className="h-px bg-white/[0.07] my-1" />
+              </>
+            )}
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(ctxMenu.node.path)
+                setCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Copy Path
+            </button>
+            <button
+              onClick={() => {
+                const rel = projectPath
+                  ? ctxMenu.node.path.replace(`${projectPath.replace(/\/$/, '')}/`, '')
+                  : ctxMenu.node.name
+                navigator.clipboard?.writeText(rel)
+                setCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Copy Relative Path
+            </button>
+            <button
+              onClick={() => {
+                window.electronAPI?.revealInFinder?.(ctxMenu.node.path)
+                setCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Reveal in Finder
+            </button>
+            <div className="h-px bg-white/[0.07] my-1" />
+            <button
+              onClick={() => {
+                onDeleteFile(ctxMenu.node.path)
+                setCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-red-500/25 text-red-300"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -153,8 +244,9 @@ const FileTreeItem: React.FC<{
   onSelectFile: (path: string) => void
   onCreateFile: (parentPath: string) => void
   onDeleteFile: (path: string) => void
+  onContextMenu: (e: React.MouseEvent, node: FileNode) => void
   depth: number
-}> = ({ node, activeFilePath, exactMap, folderSet, onSelectFile, onCreateFile, onDeleteFile, depth }) => {
+}> = ({ node, activeFilePath, exactMap, folderSet, onSelectFile, onCreateFile, onDeleteFile, onContextMenu, depth }) => {
   const [isOpen, setIsOpen] = useState(node.name === 'src' || node.name === 'renderer')
   const isSelected = activeFilePath === node.path
   const fileStatus = exactMap.get(node.path)
@@ -178,6 +270,7 @@ const FileTreeItem: React.FC<{
         }`}
         style={{ paddingLeft: `${depth * 12 + 6}px` }}
         onClick={handleClick}
+        onContextMenu={(e) => onContextMenu(e, node)}
       >
         <div className="flex items-center space-x-1.5 overflow-hidden min-w-0">
           {node.isDirectory ? (
@@ -269,6 +362,7 @@ const FileTreeItem: React.FC<{
               onSelectFile={onSelectFile}
               onCreateFile={onCreateFile}
               onDeleteFile={onDeleteFile}
+              onContextMenu={onContextMenu}
               depth={depth + 1}
             />
           ))}
