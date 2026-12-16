@@ -599,7 +599,7 @@ export const WelcomePage: React.FC<{
                       setActiveWalkthroughId(w.id)
                       setActiveStepIdx(0)
                     }}
-                    className="w-full text-left rounded-md bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.06] overflow-hidden transition-colors relative group"
+                    className="w-full text-left rounded-[10px] bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.08] overflow-hidden transition-all duration-150 relative group"
                   >
                     <div className="px-[14px] py-[10px] flex items-start space-x-3">
                       <div className="mt-0.5 shrink-0">{renderWalkthroughIcon(w.icon)}</div>
