@@ -49,11 +49,17 @@ import { DiffReviewModal } from './components/DiffReviewModal'
 import { NewItemModal } from './components/NewItemModal'
 import { DockerPanel } from './components/DockerPanel'
 import { GitLensPanel, CommitGraphView, GitStatusData } from './components/GitLensPanel'
+import { CommitGraphEditorTab } from './components/CommitGraphEditorTab'
 import { ExtensionsPanel } from './components/ExtensionsPanel'
 import { ExtensionDetailView } from './components/ExtensionDetailView'
 import { WelcomePage, WalkthroughStep } from './components/WelcomePage'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchPanel } from './components/SearchPanel'
+import { OutlineTimelinePanel } from './components/OutlineTimelinePanel'
+import { InlineEditModal } from './components/InlineEditModal'
+import { DebugPanel } from './components/DebugPanel'
+import { SettingsEditorTab, DEFAULT_EDITOR_PREFS, type EditorPreferences } from './components/SettingsEditorTab'
+import { KeybindingsTab } from './components/KeybindingsTab'
 import { POPULAR_THEMES, registerAllThemes, applyMonacoTheme } from './services/themes'
 import type { VSCodeExtensionItem } from './types/extensions'
 
@@ -211,7 +217,20 @@ export default function App() {
     return saved === null ? true : saved === 'true'
   })
   const [selectedExtension, setSelectedExtension] = useState<VSCodeExtensionItem | null>(null)
-  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension'>(() => {
+  const [showGitGraphTab, setShowGitGraphTab] = useState(false)
+  const [showSettingsTab, setShowSettingsTab] = useState(false)
+  const [showKeybindingsTab, setShowKeybindingsTab] = useState(false)
+  const [dirtyFiles, setDirtyFiles] = useState<Record<string, boolean>>({})
+  const [isInlineEditOpen, setIsInlineEditOpen] = useState(false)
+  const [tabCtxMenu, setTabCtxMenu] = useState<{ x: number; y: number; tabPath: string } | null>(null)
+  const [editorPrefs, setEditorPrefs] = useState<EditorPreferences>(() => {
+    try {
+      return { ...DEFAULT_EDITOR_PREFS, ...JSON.parse(localStorage.getItem('omnidev_editor_prefs') || '{}') }
+    } catch {
+      return DEFAULT_EDITOR_PREFS
+    }
+  })
+  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings'>(() => {
     const saved = localStorage.getItem('omnidev_show_welcome')
     return saved === null || saved === 'true' ? 'welcome' : 'file'
   })
@@ -421,6 +440,7 @@ export default function App() {
     if (!activeFilePath || !window.electronAPI) return
     const content = fileContents[activeFilePath] || ''
     await window.electronAPI.writeFile(activeFilePath, content)
+    setDirtyFiles((prev) => ({ ...prev, [activeFilePath]: false }))
     setSaveSuccess(true)
     setTimeout(() => setSaveSuccess(false), 2000)
     refreshFiles()
@@ -488,9 +508,24 @@ export default function App() {
         setShowLayoutMenu(false)
         return
       }
+      if (e.altKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        setEditorPrefs((prev) => {
+          const next: EditorPreferences = { ...prev, wordWrap: prev.wordWrap === 'on' ? 'off' : 'on' }
+          localStorage.setItem('omnidev_editor_prefs', JSON.stringify(next))
+          return next
+        })
+        return
+      }
       if (!(e.metaKey || e.ctrlKey)) return
       const key = e.key.toLowerCase()
-      if (key === 'p') {
+      if (key === 'i' && !e.shiftKey) {
+        if (activeEditorView === 'file' && activeFilePath) {
+          e.preventDefault()
+          e.stopPropagation()
+          setIsInlineEditOpen(true)
+        }
+      } else if (key === 'p') {
         e.preventDefault()
         e.stopPropagation()
         setCommandPalette({ isOpen: true, mode: e.shiftKey ? 'commands' : 'files' })
@@ -514,7 +549,12 @@ export default function App() {
         setShowTerminal((s) => !s)
       } else if (key === ',') {
         e.preventDefault()
-        setIsSettingsOpen(true)
+        setShowSettingsTab(true)
+        setActiveEditorView('settings')
+      } else if (key === 'k' && e.shiftKey) {
+        e.preventDefault()
+        setShowKeybindingsTab(true)
+        setActiveEditorView('keybindings')
       } else if (key === 'n' && !e.altKey) {
         e.preventDefault()
         handleTriggerNewItem(projectPath, e.shiftKey ? 'folder' : 'file')
@@ -1059,6 +1099,28 @@ export default function App() {
 
             <button
               onClick={() => {
+                if (activeActivity === 'debug') setShowLeftSidebar(!showLeftSidebar)
+                else {
+                  setActiveActivity('debug')
+                  setShowLeftSidebar(true)
+                }
+              }}
+              title="Run and Debug"
+              className={`p-2 rounded relative ${
+                activeActivity === 'debug' && showLeftSidebar ? 'text-white' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              {activeActivity === 'debug' && showLeftSidebar && (
+                <span
+                  className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-r"
+                  style={{ backgroundColor: theme.accentColor }}
+                />
+              )}
+              <Bug className="w-[18px] h-[18px]" strokeWidth={1.65} />
+            </button>
+
+            <button
+              onClick={() => {
                 if (activeActivity === 'docker') setShowLeftSidebar(!showLeftSidebar)
                 else {
                   setActiveActivity('docker')
@@ -1302,6 +1364,7 @@ export default function App() {
                                     activeFilePath={activeFilePath}
                                     onSelectFile={handleSelectFile}
                                     onCreateFile={(parent) => handleTriggerNewItem(parent, 'file')}
+                                    onCreateFolder={(parent) => handleTriggerNewItem(parent, 'folder')}
                                     onDeleteFile={handleDeleteFile}
                                   />
                                 </div>
@@ -1346,6 +1409,18 @@ export default function App() {
                               <span>Commit History</span>
                             </button>
                           )}
+                          <OutlineTimelinePanel
+                            projectPath={projectPath}
+                            activeFilePath={activeFilePath}
+                            activeFileContent={activeFilePath ? fileContents[activeFilePath] || '' : ''}
+                            onJumpToLine={(line) => {
+                              if (editorRef.current) {
+                                editorRef.current.revealPositionInCenter({ lineNumber: line, column: 1 })
+                                editorRef.current.setPosition({ lineNumber: line, column: 1 })
+                                editorRef.current.focus()
+                              }
+                            }}
+                          />
                         </div>
                         )}
                       </div>
@@ -1392,8 +1467,26 @@ export default function App() {
                           onRefresh={refreshFiles}
                           onSelectFile={handleSelectFile}
                           onPush={handleGitPush}
+                          onOpenFullGraph={() => {
+                            setShowGitGraphTab(true)
+                            setActiveEditorView('gitgraph')
+                          }}
                         />
                       </div>
+                    )}
+
+                    {activeActivity === 'debug' && (
+                      <DebugPanel
+                        projectPath={projectPath}
+                        onRunCommandInTerminal={(cmd) => {
+                          setShowTerminal(true)
+                          setActiveBottomTab('terminal')
+                          setOutputLogs((prev) => [
+                            ...prev.slice(-99),
+                            { timestamp: new Date().toLocaleTimeString(), channel: 'Run', message: `Requested: ${cmd}` }
+                          ])
+                        }}
+                      />
                     )}
 
                     {activeActivity === 'docker' && (
@@ -1406,6 +1499,7 @@ export default function App() {
                       <div className="flex-1 overflow-hidden flex flex-col">
                         <ExtensionsPanel
                           key={extRefreshSignal}
+                          projectPath={projectPath}
                           onSelectExtension={(ext) => {
                             setSelectedExtension(ext)
                             setActiveEditorView('extension')
@@ -1466,6 +1560,37 @@ export default function App() {
                         </div>
                       )}
 
+                      {showGitGraphTab && (
+                        <div
+                          onClick={() => setActiveEditorView('gitgraph')}
+                          className={`flex items-center space-x-1.5 px-3 py-1 text-xs cursor-pointer border-t-2 rounded-t ${
+                            activeEditorView === 'gitgraph'
+                              ? 'text-white font-medium'
+                              : 'border-transparent text-gray-400 hover:text-gray-200'
+                          }`}
+                          style={{
+                            backgroundColor: activeEditorView === 'gitgraph' ? theme.editorBg : 'transparent',
+                            borderTopColor: activeEditorView === 'gitgraph' ? theme.accentColor : 'transparent'
+                          }}
+                        >
+                          <GitBranch className="w-3 h-3 text-sky-400" />
+                          <span>Commit Graph</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setShowGitGraphTab(false)
+                              if (activeEditorView === 'gitgraph') {
+                                if (activeFilePath) setActiveEditorView('file')
+                                else if (showWelcomeTab) setActiveEditorView('welcome')
+                              }
+                            }}
+                            className="hover:text-red-400 p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
                       {selectedExtension && (
                         <div
                           onClick={() => setActiveEditorView('extension')}
@@ -1497,6 +1622,67 @@ export default function App() {
                         </div>
                       )}
 
+                      {showSettingsTab && (
+                        <div
+                          onClick={() => setActiveEditorView('settings')}
+                          className={`flex items-center space-x-1.5 px-3 py-1 text-xs cursor-pointer border-t-2 rounded-t ${
+                            activeEditorView === 'settings'
+                              ? 'text-white font-medium'
+                              : 'border-transparent text-gray-400 hover:text-gray-200'
+                          }`}
+                          style={{
+                            backgroundColor: activeEditorView === 'settings' ? theme.editorBg : 'transparent',
+                            borderTopColor: activeEditorView === 'settings' ? theme.accentColor : 'transparent'
+                          }}
+                        >
+                          <Settings className="w-3 h-3 text-sky-400" />
+                          <span>Settings</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setShowSettingsTab(false)
+                              if (activeEditorView === 'settings') {
+                                if (activeFilePath) setActiveEditorView('file')
+                                else if (showWelcomeTab) setActiveEditorView('welcome')
+                              }
+                            }}
+                            className="hover:text-red-400 p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
+                      {showKeybindingsTab && (
+                        <div
+                          onClick={() => setActiveEditorView('keybindings')}
+                          className={`flex items-center space-x-1.5 px-3 py-1 text-xs cursor-pointer border-t-2 rounded-t ${
+                            activeEditorView === 'keybindings'
+                              ? 'text-white font-medium'
+                              : 'border-transparent text-gray-400 hover:text-gray-200'
+                          }`}
+                          style={{
+                            backgroundColor: activeEditorView === 'keybindings' ? theme.editorBg : 'transparent',
+                            borderTopColor: activeEditorView === 'keybindings' ? theme.accentColor : 'transparent'
+                          }}
+                        >
+                          <span>Keyboard Shortcuts</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setShowKeybindingsTab(false)
+                              if (activeEditorView === 'keybindings') {
+                                if (activeFilePath) setActiveEditorView('file')
+                                else if (showWelcomeTab) setActiveEditorView('welcome')
+                              }
+                            }}
+                            className="hover:text-red-400 p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
                       {openTabs.map((tabPath) => (
                         <div
                           key={tabPath}
@@ -1504,7 +1690,11 @@ export default function App() {
                             setActiveFilePath(tabPath)
                             setActiveEditorView('file')
                           }}
-                          className={`flex items-center space-x-1.5 px-3 py-1 text-xs cursor-pointer border-t-2 rounded-t ${
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            setTabCtxMenu({ x: e.clientX, y: e.clientY, tabPath })
+                          }}
+                          className={`group flex items-center space-x-1.5 px-3 py-1 text-xs cursor-pointer border-t-2 rounded-t ${
                             activeEditorView === 'file' && activeFilePath === tabPath
                               ? 'text-white font-medium'
                               : 'border-transparent text-gray-400 hover:text-gray-200'
@@ -1521,12 +1711,23 @@ export default function App() {
                           }}
                         >
                           <span>{tabPath.split('/').pop()}</span>
-                          <button
-                            onClick={(e) => handleCloseTab(tabPath, e)}
-                            className="hover:text-red-400 p-0.5"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
+                          {dirtyFiles[tabPath] ? (
+                            <button
+                              onClick={(e) => handleCloseTab(tabPath, e)}
+                              className="p-0.5"
+                              title="Unsaved changes (click to close)"
+                            >
+                              <span className="block w-2 h-2 rounded-full bg-zinc-200 group-hover:hidden" />
+                              <X className="w-3 h-3 hidden group-hover:block hover:text-red-400" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={(e) => handleCloseTab(tabPath, e)}
+                              className="hover:text-red-400 p-0.5"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1599,7 +1800,25 @@ export default function App() {
                     className="flex-1 w-full overflow-hidden transition-colors duration-200"
                     style={{ backgroundColor: theme.editorBg }}
                   >
-                    {activeEditorView === 'extension' && selectedExtension ? (
+                    {activeEditorView === 'settings' && showSettingsTab ? (
+                      <SettingsEditorTab
+                        prefs={editorPrefs}
+                        onChangePrefs={(next) => {
+                          setEditorPrefs(next)
+                          localStorage.setItem('omnidev_editor_prefs', JSON.stringify(next))
+                        }}
+                        onOpenApiKeysModal={() => setIsSettingsOpen(true)}
+                      />
+                    ) : activeEditorView === 'keybindings' && showKeybindingsTab ? (
+                      <KeybindingsTab />
+                    ) : activeEditorView === 'gitgraph' && showGitGraphTab ? (
+                      <CommitGraphEditorTab
+                        projectPath={projectPath}
+                        gitStatus={gitStatus}
+                        onSelectFile={handleSelectFile}
+                        onPush={handleGitPush}
+                      />
+                    ) : activeEditorView === 'extension' && selectedExtension ? (
                       <ExtensionDetailView
                         extension={selectedExtension}
                         onInstall={async (ext) => {
@@ -1775,36 +1994,41 @@ export default function App() {
                           height="100%"
                           path={activeFilePath}
                           value={fileContents[activeFilePath] || ''}
-                          onChange={(value) => {
-                            setFileContents((prev) => ({ ...prev, [activeFilePath]: value || '' }))
-                          }}
-                          theme={selectedTheme}
-                          onValidate={(markers) => handleEditorValidate(activeFilePath, markers)}
-                          beforeMount={(m) => {
-                            registerAllThemes(m)
-                            applyMonacoTheme(m, selectedTheme)
-                          }}
-                          onMount={(editor) => {
-                            editorRef.current = editor
-                            editor.onDidChangeCursorPosition((ev) => {
-                              setCursorPos({ line: ev.position.lineNumber, column: ev.position.column })
-                            })
-                            if (pendingJumpRef.current && pendingJumpRef.current.filePath === activeFilePath) {
-                              const { line, column } = pendingJumpRef.current
-                              editor.revealPositionInCenter({ lineNumber: line, column })
-                              editor.setPosition({ lineNumber: line, column })
-                              editor.focus()
-                              pendingJumpRef.current = null
-                            }
-                          }}
-                          options={{
-                            fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-                            fontSize: 13,
-                            automaticLayout: true,
-                            minimap: { enabled: true },
-                            scrollBeyondLastLine: false,
-                            padding: { top: 10 }
-                          }}
+                            onChange={(value) => {
+                              setFileContents((prev) => ({ ...prev, [activeFilePath]: value || '' }))
+                              setDirtyFiles((prev) => ({ ...prev, [activeFilePath]: true }))
+                            }}
+                            theme={selectedTheme}
+                            onValidate={(markers) => handleEditorValidate(activeFilePath, markers)}
+                            beforeMount={(m) => {
+                              registerAllThemes(m)
+                              applyMonacoTheme(m, selectedTheme)
+                            }}
+                            onMount={(editor) => {
+                              editorRef.current = editor
+                              editor.onDidChangeCursorPosition((ev) => {
+                                setCursorPos({ line: ev.position.lineNumber, column: ev.position.column })
+                              })
+                              if (pendingJumpRef.current && pendingJumpRef.current.filePath === activeFilePath) {
+                                const { line, column } = pendingJumpRef.current
+                                editor.revealPositionInCenter({ lineNumber: line, column })
+                                editor.setPosition({ lineNumber: line, column })
+                                editor.focus()
+                                pendingJumpRef.current = null
+                              }
+                            }}
+                            options={{
+                              fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+                              fontSize: editorPrefs.fontSize,
+                              tabSize: editorPrefs.tabSize,
+                              wordWrap: editorPrefs.wordWrap,
+                              lineNumbers: editorPrefs.lineNumbers,
+                              cursorStyle: editorPrefs.cursorStyle,
+                              automaticLayout: true,
+                              minimap: { enabled: editorPrefs.minimap },
+                              scrollBeyondLastLine: false,
+                              padding: { top: 10 }
+                            }}
                         />
                       )
                     ) : (
@@ -1955,6 +2179,8 @@ export default function App() {
                           activeFilePath={activeFilePath}
                           activeFileContent={activeFilePath ? fileContents[activeFilePath] || '' : ''}
                           projectPath={projectPath}
+                          fileTree={fileTree}
+                          gitStatus={gitStatus}
                           onApplyCodeToFile={(code) => {
                             if (activeFilePath) {
                               setFileContents((prev) => ({ ...prev, [activeFilePath]: code }))
@@ -2234,6 +2460,91 @@ export default function App() {
         onClose={() => setNewItemModal({ ...newItemModal, isOpen: false })}
         onCreate={handleConfirmCreateItem}
       />
+
+      <InlineEditModal
+        isOpen={isInlineEditOpen}
+        filePath={activeFilePath}
+        fileContent={activeFilePath ? fileContents[activeFilePath] || '' : ''}
+        onClose={() => setIsInlineEditOpen(false)}
+        onProposedEdit={(proposed) => setDiffModal({ isOpen: true, proposedContent: proposed })}
+      />
+
+      {tabCtxMenu && (
+        <div
+          className="fixed inset-0 z-50"
+          onClick={() => setTabCtxMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            setTabCtxMenu(null)
+          }}
+        >
+          <div
+            className="fixed w-44 rounded-lg border border-white/[0.12] bg-[#252526] shadow-2xl py-1 text-[11.5px] text-zinc-200 z-50"
+            style={{ top: Math.min(tabCtxMenu.y, window.innerHeight - 200), left: Math.min(tabCtxMenu.x, window.innerWidth - 190) }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={(e) => {
+                handleCloseTab(tabCtxMenu.tabPath, e)
+                setTabCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Close
+            </button>
+            <button
+              onClick={() => {
+                setOpenTabs([tabCtxMenu.tabPath])
+                setActiveFilePath(tabCtxMenu.tabPath)
+                setTabCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Close Others
+            </button>
+            <button
+              onClick={() => {
+                const idx = openTabs.indexOf(tabCtxMenu.tabPath)
+                if (idx !== -1) setOpenTabs(openTabs.slice(0, idx + 1))
+                setTabCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Close to the Right
+            </button>
+            <button
+              onClick={() => {
+                setOpenTabs([])
+                setActiveFilePath(null)
+                setSplitFilePath(null)
+                setTabCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Close All
+            </button>
+            <div className="h-px bg-white/[0.07] my-1" />
+            <button
+              onClick={() => {
+                setSplitFilePath(tabCtxMenu.tabPath)
+                setTabCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Split Right
+            </button>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(tabCtxMenu.tabPath)
+                setTabCtxMenu(null)
+              }}
+              className="w-full text-left px-3 py-1.5 hover:bg-[#04395e] hover:text-white"
+            >
+              Copy Path
+            </button>
+          </div>
+        </div>
+      )}
 
       {activeFilePath && (
         <DiffReviewModal
