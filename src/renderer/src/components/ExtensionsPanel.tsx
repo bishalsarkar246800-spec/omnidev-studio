@@ -448,22 +448,22 @@ export const ExtensionsPanel: React.FC<{
       <div
         key={ext.id}
         onClick={() => onSelectExtension?.(ext)}
-        className="group relative flex items-start space-x-2.5 px-3 py-2 hover:bg-white/[0.06] cursor-pointer transition-colors border-b border-white/[0.03]"
+        className="group relative flex items-start space-x-2.5 mx-1.5 my-0.5 px-2.5 py-2 rounded-[8px] hover:bg-white/[0.05] cursor-pointer transition-colors duration-150"
       >
-        {/* Extension Artwork Icon — clean unobstructed 42px official VS Code logo */}
-        <div className="relative w-[42px] h-[42px] shrink-0 mt-0.5">
+        {/* Extension Artwork Icon — clean unobstructed 44px rounded official VS Code logo */}
+        <div className="relative w-[44px] h-[44px] shrink-0 mt-0.5">
 
           {ext.iconUrl ? (
             <img
               src={ext.iconUrl}
               alt={ext.name}
-              className={`w-[42px] h-[42px] rounded object-contain bg-white/[0.03] p-0.5 ${
+              className={`w-[44px] h-[44px] rounded-[8px] object-contain bg-white/[0.04] p-0.5 ${
                 isDisabled ? 'opacity-45 grayscale' : ''
               }`}
             />
           ) : (
             <div
-              className={`w-[42px] h-[42px] rounded flex items-center justify-center font-bold text-[12px] text-white ${
+              className={`w-[44px] h-[44px] rounded-[8px] flex items-center justify-center font-bold text-[12px] text-white ${
                 isDisabled ? 'opacity-45' : ''
               }`}
               style={{ backgroundColor: fallback.bg }}
@@ -485,7 +485,7 @@ export const ExtensionsPanel: React.FC<{
         {/* Details Column */}
         <div className={`flex-1 min-w-0 ${isDisabled ? 'opacity-60' : ''}`}>
           <div className="flex items-center justify-between gap-1">
-            <h4 className="font-semibold text-[12.5px] text-[#e6e6e6] truncate group-hover:text-white">
+            <h4 className="font-semibold text-[13px] text-[#e6e6e6] truncate group-hover:text-white">
               {ext.name}
             </h4>
             {ext.activationMs ? (
@@ -499,7 +499,7 @@ export const ExtensionsPanel: React.FC<{
             ) : null}
           </div>
 
-          <p className="text-[11px] text-[#9d9da6] truncate leading-snug mt-0.5">
+          <p className="text-[12px] text-[#9d9d9d] truncate leading-snug mt-0.5">
             {ext.description}
           </p>
 
@@ -554,7 +554,7 @@ export const ExtensionsPanel: React.FC<{
               ) : (
                 <button
                   onClick={() => handleInstallExtension(ext)}
-                  className="px-2 py-0.5 rounded-[2px] bg-[#0078d4] hover:bg-[#1084d8] text-white text-[11px] font-medium transition-colors"
+                  className="px-[10px] py-[2px] rounded-[5px] bg-[#0078d4] hover:bg-[#026ec1] text-white text-[11px] font-medium transition-colors duration-150"
                 >
                   Install
                 </button>
@@ -562,7 +562,7 @@ export const ExtensionsPanel: React.FC<{
 
               {/* Gear Quick Menu */}
               {activeGearId === ext.id && (
-                <div className="absolute right-0 bottom-5 z-30 w-36 rounded bg-[#252526] border border-[#454545] shadow-xl py-1 text-[11px] text-gray-200">
+                <div className="absolute right-0 bottom-6 z-30 w-40 glass-popover py-1 text-[12px] text-[#cccccc]">
                   <button
                     onClick={() => {
                       setActiveGearId(null)
@@ -626,8 +626,8 @@ export const ExtensionsPanel: React.FC<{
       </div>
 
       {/* 2. Search Input with Inline Clear + Filter Presets */}
-      <div className="p-2 border-b border-[#2b2b2b] shrink-0 relative">
-        <div className="flex items-center bg-[#252526] border border-[#3c3c3c] focus-within:border-[#0078d4] rounded-[4px] px-2 py-1 space-x-1">
+      <div className="p-2 border-b border-white/[0.08] shrink-0 relative">
+        <div className="flex items-center bg-[#242424]/90 border border-white/[0.1] focus-within:border-[#0078d4] rounded-[8px] px-2.5 py-1.5 space-x-1.5 transition-colors duration-150">
           <input
             type="text"
             value={search}
