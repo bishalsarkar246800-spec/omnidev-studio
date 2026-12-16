@@ -2,6 +2,15 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.4.5] - 2026-12-17
+
+### Added
+- **Unified Activity Bar with `Left` | `Right` | `Top` Positioning**: Consolidated into a single movable Activity Bar with bold `25px` (`1.75px` stroke) VS Code icons inside `48px × 48px` hit targets (`36px` tall at `Top`), rounded `3px` `#0078d4` accent pills, right-click position context menu, quick cycle toggle, and Customize Layout switcher.
+- **Native macOS Vibrancy & Layered Glassmorphism**: Enabled Electron `vibrancy: 'under-window'` on macOS paired with translucent `.glass-chrome` / `.glass-sidebar` / `.glass-popover` blur layers and delicate hairline `rgba(255,255,255,0.08)` borders, keeping Monaco Editor solid `#1f1f1f` for razor-sharp syntax contrast.
+
+### Improved
+- **True Rounded VS Code Geometry**: Applied `6px–10px` rounded corners across Command Center search, buttons, `rounded-t-[8px]` Editor Tabs, `10px` walkthrough cards, `44px × 44px` rounded Extensions Marketplace cards (`5px` Install pills), and `24px` glass Status Bar with `4px` hover pills.
+
 ## [1.4.4] - 2026-12-17
 
 ### Improved
