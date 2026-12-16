@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Files,
   Search,
@@ -7,15 +7,19 @@ import {
   Container,
   Blocks,
   Sparkles,
-  Settings
+  Settings,
+  PanelLeft,
+  PanelRight,
+  PanelTop
 } from 'lucide-react'
 import type { ThemeTokens } from '../services/themes'
 
 export type ActivityTabId = 'files' | 'search' | 'git' | 'debug' | 'docker' | 'extensions'
+export type ActivityBarLocation = 'left' | 'right' | 'top'
 
 export interface ActivityBarProps {
   theme: ThemeTokens
-  sidebarPosition: 'left' | 'right'
+  location: ActivityBarLocation
   activeActivity: string
   showLeftSidebar: boolean
   aiAgentsActive?: boolean
@@ -25,6 +29,7 @@ export interface ActivityBarProps {
   updateTitle: string
   onSelectActivity: (tab: ActivityTabId) => void
   onToggleAiAgents?: () => void
+  onChangeLocation: (next: ActivityBarLocation) => void
   onClickSettings: () => void
 }
 
@@ -43,7 +48,7 @@ const ACTIVITY_ITEMS: Array<{
 
 export const ActivityBar: React.FC<ActivityBarProps> = ({
   theme,
-  sidebarPosition,
+  location,
   activeActivity,
   showLeftSidebar,
   aiAgentsActive = false,
@@ -53,90 +58,224 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   updateTitle,
   onSelectActivity,
   onToggleAiAgents,
+  onChangeLocation,
   onClickSettings
 }) => {
-  const indicatorEdgeClass =
-    sidebarPosition === 'right' ? 'right-0 rounded-l-[1px]' : 'left-0 rounded-r-[1px]'
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
+  const isTop = location === 'top'
+  const isGlassTheme = theme.id === 'vscode-dark-modern'
+
+  useEffect(() => {
+    if (!ctxMenu) return
+    const close = () => setCtxMenu(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [ctxMenu])
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    setCtxMenu({ x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 150) })
+  }
+
+  const cycleLocation = () => {
+    const order: ActivityBarLocation[] = ['right', 'left', 'top']
+    const next = order[(order.indexOf(location) + 1) % order.length]
+    onChangeLocation(next)
+  }
+
+  const iconClass = isTop ? 'w-[20px] h-[20px]' : 'w-[25px] h-[25px]'
 
   return (
-    <aside
-      aria-label="Activity Bar"
-      className={`w-12 flex flex-col justify-between items-center py-1 shrink-0 select-none z-10 ${
-        sidebarPosition === 'right' ? 'border-l' : 'border-r'
-      }`}
-      style={{ backgroundColor: theme.activityBarBg, borderColor: theme.borderColor }}
-    >
-      {/* Top Activity Icons */}
-      <div className="flex flex-col w-full items-center">
-        {ACTIVITY_ITEMS.map(({ id, title, Icon }) => {
-          const isActive = activeActivity === id && showLeftSidebar
-          const badgeCount =
-            id === 'git'
-              ? gitModifiedCount
-              : id === 'extensions'
-              ? extensionsBadgeCount
-              : 0
+    <>
+      <aside
+        aria-label="Activity Bar"
+        onContextMenu={handleContextMenu}
+        className={`${isGlassTheme ? 'glass-chrome' : ''} shrink-0 select-none z-20 flex justify-between items-center ${
+          isTop
+            ? 'h-[36px] w-full flex-row px-2 border-b'
+            : `w-12 flex-col py-1.5 ${location === 'right' ? 'border-l' : 'border-r'}`
+        }`}
+        style={{
+          backgroundColor: isGlassTheme ? undefined : theme.activityBarBg,
+          borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
+        }}
+      >
+        {/* Primary Activity Icons */}
+        <div
+          className={
+            isTop
+              ? 'flex flex-row items-center space-x-1 h-full'
+              : 'flex flex-col w-full items-center space-y-0.5'
+          }
+        >
+          {ACTIVITY_ITEMS.map(({ id, title, Icon }) => {
+            const isActive = activeActivity === id && showLeftSidebar
+            const badgeCount =
+              id === 'git'
+                ? gitModifiedCount
+                : id === 'extensions'
+                ? extensionsBadgeCount
+                : 0
 
-          return (
-            <button
-              key={id}
-              onClick={() => onSelectActivity(id)}
-              title={title}
-              className={`w-12 h-11 flex items-center justify-center relative transition-colors ${
-                isActive ? 'text-white' : 'text-[#858585] hover:text-white'
-              }`}
-            >
-              {isActive && (
+            return (
+              <button
+                key={id}
+                onClick={() => onSelectActivity(id)}
+                title={`${title} (Right-click to move bar)`}
+                className={`relative flex items-center justify-center transition-all duration-150 ${
+                  isTop ? 'w-[36px] h-[30px]' : 'w-12 h-12'
+                } ${isActive ? 'text-white' : 'text-[#868686] hover:text-white'}`}
+              >
+                {/* Rounded 3px Accent Pill Bar on Active Edge */}
+                {isActive && (
+                  <span
+                    className={`absolute rounded-full ${
+                      isTop
+                        ? 'bottom-0 left-2 right-2 h-[3px]'
+                        : location === 'right'
+                        ? 'right-0 top-2.5 bottom-2.5 w-[3px]'
+                        : 'left-0 top-2.5 bottom-2.5 w-[3px]'
+                    }`}
+                    style={{ backgroundColor: theme.accentColor }}
+                  />
+                )}
+
+                {/* Rounded 8px Hover / Active Surface */}
                 <span
-                  className={`absolute top-1 bottom-1 w-[2px] ${indicatorEdgeClass}`}
+                  className={`flex items-center justify-center rounded-[8px] transition-colors duration-150 ${
+                    isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[38px]'
+                  } ${
+                    isActive
+                      ? 'bg-white/[0.11]'
+                      : 'hover:bg-white/[0.08]'
+                  }`}
+                >
+                  <Icon className={iconClass} strokeWidth={1.75} />
+                </span>
+
+                {badgeCount > 0 && (
+                  <span className="absolute bottom-1 right-1 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums bg-[#0078d4] text-white leading-none shadow-sm">
+                    {badgeCount > 99 ? '99+' : badgeCount}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+
+          {/* AI Agents Toggle Icon */}
+          {onToggleAiAgents && (
+            <button
+              onClick={onToggleAiAgents}
+              title="AI Agents & Assistant (⌥⌘B)"
+              className={`relative flex items-center justify-center transition-all duration-150 ${
+                isTop ? 'w-[36px] h-[30px]' : 'w-12 h-12'
+              } ${aiAgentsActive ? 'text-white' : 'text-[#868686] hover:text-white'}`}
+            >
+              {aiAgentsActive && (
+                <span
+                  className={`absolute rounded-full ${
+                    isTop
+                      ? 'bottom-0 left-2 right-2 h-[3px]'
+                      : location === 'right'
+                      ? 'right-0 top-2.5 bottom-2.5 w-[3px]'
+                      : 'left-0 top-2.5 bottom-2.5 w-[3px]'
+                  }`}
                   style={{ backgroundColor: theme.accentColor }}
                 />
               )}
-              <Icon className="w-[18px] h-[18px]" strokeWidth={1.5} />
-              {badgeCount > 0 && (
-                <span className="absolute bottom-1.5 right-1.5 min-w-[15px] h-[15px] px-1 flex items-center justify-center rounded-full text-[9.5px] font-semibold tabular-nums bg-[#0078d4] text-white leading-none">
-                  {badgeCount > 99 ? '99+' : badgeCount}
-                </span>
-              )}
+              <span
+                className={`flex items-center justify-center rounded-[8px] transition-colors duration-150 ${
+                  isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[38px]'
+                } ${aiAgentsActive ? 'bg-white/[0.11]' : 'hover:bg-white/[0.08]'}`}
+              >
+                <Sparkles className={iconClass} strokeWidth={1.75} />
+              </span>
             </button>
-          )
-        })}
+          )}
+        </div>
 
-        {/* AI Agents Toggle Icon */}
-        {onToggleAiAgents && (
+        {/* Bottom / Trailing Controls: Position Switcher + Settings */}
+        <div
+          className={
+            isTop
+              ? 'flex flex-row items-center space-x-1 h-full'
+              : 'flex flex-col w-full items-center space-y-0.5 pb-1'
+          }
+        >
           <button
-            onClick={onToggleAiAgents}
-            title="AI Agents & Assistant (⌥⌘B)"
-            className={`w-12 h-11 flex items-center justify-center relative transition-colors ${
-              aiAgentsActive ? 'text-white' : 'text-[#858585] hover:text-white'
+            onClick={cycleLocation}
+            title={`Activity Bar Position: ${location.toUpperCase()} — Click to cycle (Left / Right / Top)`}
+            className={`flex items-center justify-center text-[#868686] hover:text-white transition-colors duration-150 ${
+              isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[34px]'
+            } rounded-[8px] hover:bg-white/[0.08]`}
+          >
+            {location === 'left' ? (
+              <PanelLeft className="w-[17px] h-[17px]" strokeWidth={1.75} />
+            ) : location === 'right' ? (
+              <PanelRight className="w-[17px] h-[17px]" strokeWidth={1.75} />
+            ) : (
+              <PanelTop className="w-[17px] h-[17px]" strokeWidth={1.75} />
+            )}
+          </button>
+
+          <button
+            onClick={onClickSettings}
+            title={updateTitle}
+            className={`relative flex items-center justify-center text-[#868686] hover:text-white transition-colors duration-150 ${
+              isTop ? 'w-[36px] h-[30px]' : 'w-12 h-12'
             }`}
           >
-            {aiAgentsActive && (
-              <span
-                className={`absolute top-1 bottom-1 w-[2px] ${indicatorEdgeClass}`}
-                style={{ backgroundColor: theme.accentColor }}
-              />
-            )}
-            <Sparkles className="w-[18px] h-[18px]" strokeWidth={1.5} />
-          </button>
-        )}
-      </div>
-
-      {/* Bottom Settings Icon + Update Badge */}
-      <div className="flex flex-col w-full items-center pb-1">
-        <button
-          onClick={onClickSettings}
-          title={updateTitle}
-          className="w-12 h-11 flex items-center justify-center text-[#858585] hover:text-white relative transition-colors"
-        >
-          <Settings className="w-[18px] h-[18px]" strokeWidth={1.5} />
-          {updateBadgeAvailable && (
-            <span className="absolute bottom-1.5 right-1.5 min-w-[15px] h-[15px] px-1 flex items-center justify-center rounded-full text-[9.5px] font-semibold bg-[#0078d4] text-white leading-none">
-              1
+            <span
+              className={`flex items-center justify-center rounded-[8px] hover:bg-white/[0.08] transition-colors duration-150 ${
+                isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[38px]'
+              }`}
+            >
+              <Settings className={iconClass} strokeWidth={1.75} />
             </span>
-          )}
-        </button>
-      </div>
-    </aside>
+            {updateBadgeAvailable && (
+              <span className="absolute bottom-1.5 right-1.5 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full text-[10px] font-semibold bg-[#0078d4] text-white leading-none shadow-sm">
+                1
+              </span>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Right-Click Context Menu for Activity Bar Location */}
+      {ctxMenu && (
+        <div
+          className="fixed z-50 w-52 py-1.5 text-[12px] text-[#cccccc] glass-popover"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-[#858585] font-semibold">
+            Activity Bar Position
+          </div>
+          {(
+            [
+              { id: 'left', label: 'Move to Left', Icon: PanelLeft },
+              { id: 'right', label: 'Move to Right', Icon: PanelRight },
+              { id: 'top', label: 'Move to Top', Icon: PanelTop }
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              onClick={() => {
+                onChangeLocation(id)
+                setCtxMenu(null)
+              }}
+              className="w-full px-3 py-1.5 flex items-center justify-between hover:bg-[#0078d4] hover:text-white transition-colors rounded-[5px] mx-0.5"
+              style={{ width: 'calc(100% - 4px)' }}
+            >
+              <span className="flex items-center space-x-2">
+                <Icon className="w-3.5 h-3.5" strokeWidth={1.6} />
+                <span>{label}</span>
+              </span>
+              {location === id && <span className="text-[11px] font-bold">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
