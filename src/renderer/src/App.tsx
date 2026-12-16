@@ -58,7 +58,7 @@ import { ExtensionsPanel } from './components/ExtensionsPanel'
 import { ExtensionDetailView } from './components/ExtensionDetailView'
 import { WalkthroughStep } from './components/WelcomePage'
 import { WelcomeTab } from './components/WelcomeTab'
-import { ActivityBar } from './components/ActivityBar'
+import { ActivityBar, type ActivityBarLocation } from './components/ActivityBar'
 import { EditorPane } from './components/EditorPane'
 import { StatusBar } from './components/StatusBar'
 import { CommandPalette } from './components/CommandPalette'
@@ -129,6 +129,20 @@ export default function App() {
     }
     return localStorage.getItem('omnidev_sidebar_pos') === 'left' ? 'left' : 'right'
   })
+  const [activityBarLocation, setActivityBarLocation] = useState<ActivityBarLocation>(() => {
+    const saved = localStorage.getItem('omnidev_activity_bar_location')
+    if (saved === 'left' || saved === 'right' || saved === 'top') return saved
+    return localStorage.getItem('omnidev_sidebar_pos') === 'left' ? 'left' : 'right'
+  })
+
+  const handleChangeActivityBarLocation = (next: ActivityBarLocation) => {
+    setActivityBarLocation(next)
+    localStorage.setItem('omnidev_activity_bar_location', next)
+    if (next === 'left' || next === 'right') {
+      setSidebarPosition(next)
+      localStorage.setItem('omnidev_sidebar_pos', next)
+    }
+  }
   const [showActivityBar, setShowActivityBar] = useState(true)
   const [showStatusBar, setShowStatusBar] = useState(true)
   const [isBottomMaximized, setIsBottomMaximized] = useState(false)
@@ -139,6 +153,10 @@ export default function App() {
     setSidebarPosition((prev) => {
       const next = prev === 'left' ? 'right' : 'left'
       localStorage.setItem('omnidev_sidebar_pos', next)
+      if (activityBarLocation !== 'top') {
+        setActivityBarLocation(next)
+        localStorage.setItem('omnidev_activity_bar_location', next)
+      }
       return next
     })
   }
@@ -847,15 +865,62 @@ export default function App() {
     }
   }, [])
 
+  const isGlassTheme = theme.id === 'vscode-dark-modern'
+
+  const renderUnifiedActivityBar = (loc: ActivityBarLocation) => (
+    <ActivityBar
+      theme={theme}
+      location={loc}
+      activeActivity={activeActivity}
+      showLeftSidebar={showLeftSidebar}
+      aiAgentsActive={showRightPane && (rightTab === 'chat' || rightTab === 'web_ai')}
+      gitModifiedCount={gitStatus.modified}
+      updateBadgeAvailable={updateState.status === 'available' || updateState.status === 'ready'}
+      updateTitle={
+        updateState.status === 'ready'
+          ? `Restart to Update (v${updateState.latestVersion})`
+          : updateState.status === 'available'
+          ? `Update Available (v${updateState.latestVersion})`
+          : 'Settings'
+      }
+      onSelectActivity={(tab) => {
+        if (activeActivity === tab) setShowLeftSidebar(!showLeftSidebar)
+        else {
+          setActiveActivity(tab)
+          setShowLeftSidebar(true)
+        }
+      }}
+      onToggleAiAgents={() => {
+        if (showRightPane && (rightTab === 'chat' || rightTab === 'web_ai')) {
+          setShowRightPane(false)
+        } else {
+          setShowRightPane(true)
+          setRightTab('chat')
+        }
+      }}
+      onChangeLocation={handleChangeActivityBarLocation}
+      onClickSettings={() => {
+        if (updateState.status === 'available' || updateState.status === 'ready') {
+          setShowUpdateToast((s) => !s)
+        } else {
+          setIsSettingsOpen(true)
+        }
+      }}
+    />
+  )
+
   return (
     <div
-      className="flex flex-col h-screen w-screen overflow-hidden font-sans select-none text-gray-200"
-      style={{ backgroundColor: theme.editorBg }}
+      className="flex flex-col h-screen w-screen overflow-hidden font-sans select-none text-[#cccccc]"
+      style={{ backgroundColor: isGlassTheme ? 'rgba(24, 24, 24, 0.72)' : theme.editorBg }}
     >
-      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR (35px) */}
+      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR (35px, Glassmorphic) */}
       <div
-        className="h-[35px] border-b flex items-center justify-between px-3 select-none shrink-0 app-drag"
-        style={{ backgroundColor: theme.titleBarBg, borderColor: theme.borderColor }}
+        className={`${isGlassTheme ? 'glass-chrome' : ''} h-[35px] border-b flex items-center justify-between px-3 select-none shrink-0 app-drag`}
+        style={{
+          backgroundColor: isGlassTheme ? undefined : theme.titleBarBg,
+          borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
+        }}
       >
         {/* Left: macOS traffic-light clearance */}
         <div className="flex items-center space-x-1 app-no-drag ml-16 w-20 shrink-0" />
@@ -864,21 +929,21 @@ export default function App() {
         <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
           <button
             onClick={() => handleNavigateTabs(-1)}
-            className="p-1 rounded text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors shrink-0"
+            className="p-1 rounded-[6px] text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
             title="Go Back"
           >
             <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
           <button
             onClick={() => handleNavigateTabs(1)}
-            className="p-1 rounded text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors shrink-0"
+            className="p-1 rounded-[6px] text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
             title="Go Forward"
           >
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
           <button
             onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-            className="flex-1 h-[24px] flex items-center justify-between px-3 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#3c3c3c] text-[12px] text-[#cccccc] transition-colors group"
+            className="flex-1 h-[25px] flex items-center justify-between px-3 rounded-[8px] bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
             title="Search files or run commands (⌘P)"
           >
             <div className="flex items-center space-x-2 min-w-0">
@@ -894,7 +959,7 @@ export default function App() {
               setShowRightPane(true)
               setRightTab('chat')
             }}
-            className="h-[24px] px-1.5 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-[#3c3c3c] text-[#858585] hover:text-[#cccccc] transition-colors shrink-0 flex items-center"
+            className="h-[25px] px-2 rounded-[8px] bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center"
             title="Open AI Agent Chat"
           >
             <Code2 className="w-3.5 h-3.5" />
@@ -977,9 +1042,31 @@ export default function App() {
 
             {showLayoutMenu && (
               <div
-                className="absolute right-0 mt-1.5 w-64 rounded-xl border border-white/[0.12] bg-[#1e1e1e]/98 backdrop-blur-xl shadow-2xl p-1.5 z-50 text-xs text-zinc-200 space-y-0.5"
+                className="absolute right-0 mt-1.5 w-64 glass-popover p-1.5 z-50 text-xs text-zinc-200 space-y-0.5"
                 onClick={(e) => e.stopPropagation()}
               >
+                <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
+                  Activity Bar Position
+                </div>
+                <div className="grid grid-cols-3 gap-1 px-1.5 pb-1">
+                  {(['left', 'right', 'top'] as const).map((pos) => (
+                    <button
+                      key={pos}
+                      onClick={() => {
+                        handleChangeActivityBarLocation(pos)
+                        setShowLayoutMenu(false)
+                      }}
+                      className={`py-1 rounded-[6px] text-[11px] font-medium capitalize transition-colors duration-150 ${
+                        activityBarLocation === pos
+                          ? 'bg-[#0078d4] text-white'
+                          : 'bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1]'
+                      }`}
+                    >
+                      {pos}
+                    </button>
+                  ))}
+                </div>
+                <div className="h-px bg-white/[0.08] my-1" />
                 <div className="px-2.5 py-1 text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">
                   Customize Layout
                 </div>
@@ -988,7 +1075,7 @@ export default function App() {
                     toggleSidebarPosition()
                     setShowLayoutMenu(false)
                   }}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-white/[0.08] text-left"
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.08] text-left transition-colors"
                 >
                   <span className="flex items-center space-x-2">
                     <ArrowLeftRight className="w-3.5 h-3.5 text-sky-400" />
@@ -1043,57 +1130,23 @@ export default function App() {
         </div>
       </div>
 
+      {/* Optional Top-Mode Unified Activity Bar (36px) */}
+      {showActivityBar && !zenMode && activityBarLocation === 'top' && renderUnifiedActivityBar('top')}
+
       {/* 2. MAIN WORKSPACE — Seamless Edge-to-Edge VS Code Shell */}
       <div
         className={`flex-1 flex overflow-hidden ${
-          sidebarPosition === 'right' ? 'flex-row-reverse' : 'flex-row'
+          activityBarLocation === 'right' || (activityBarLocation === 'top' && sidebarPosition === 'right')
+            ? 'flex-row-reverse'
+            : 'flex-row'
         }`}
-        style={{ backgroundColor: theme.titleBarBg }}
+        style={{ backgroundColor: isGlassTheme ? 'transparent' : theme.titleBarBg }}
         onClick={() => showLayoutMenu && setShowLayoutMenu(false)}
       >
-        {/* FULL-BLEED VS CODE ACTIVITY BAR (48px, default Right) */}
-        {showActivityBar && !zenMode && (
-          <ActivityBar
-            theme={theme}
-            sidebarPosition={sidebarPosition}
-            activeActivity={activeActivity}
-            showLeftSidebar={showLeftSidebar}
-            aiAgentsActive={showRightPane && (rightTab === 'chat' || rightTab === 'web_ai')}
-            gitModifiedCount={gitStatus.modified}
-            updateBadgeAvailable={updateState.status === 'available' || updateState.status === 'ready'}
-            updateTitle={
-              updateState.status === 'ready'
-                ? `Restart to Update (v${updateState.latestVersion})`
-                : updateState.status === 'available'
-                ? `Update Available (v${updateState.latestVersion})`
-                : 'Settings'
-            }
-            onSelectActivity={(tab) => {
-              if (activeActivity === tab) setShowLeftSidebar(!showLeftSidebar)
-              else {
-                setActiveActivity(tab)
-                setShowLeftSidebar(true)
-              }
-            }}
-            onToggleAiAgents={() => {
-              if (showRightPane && (rightTab === 'chat' || rightTab === 'web_ai')) {
-                setShowRightPane(false)
-              } else {
-                setShowRightPane(true)
-                setRightTab('chat')
-              }
-            }}
-            onClickSettings={() => {
-              if (updateState.status === 'available' || updateState.status === 'ready') {
-                setShowUpdateToast((s) => !s)
-              } else {
-                setIsSettingsOpen(true)
-              }
-            }}
-          />
-        )}
+        {/* SINGLE UNIFIED VS CODE ACTIVITY BAR (Left or Right) */}
+        {showActivityBar && !zenMode && activityBarLocation !== 'top' && renderUnifiedActivityBar(activityBarLocation)}
 
-        {/* Resizable Panel Layout: Curved-Edge Panels */}
+        {/* Resizable Panel Layout */}
         <div className="flex-1 flex overflow-hidden">
           <Group
             orientation="horizontal"
@@ -1109,8 +1162,8 @@ export default function App() {
                   className="flex flex-col overflow-hidden"
                 >
                   <div
-                    className="h-full flex flex-col shrink-0 select-none overflow-hidden"
-                    style={{ backgroundColor: theme.sideBarBg }}
+                    className={`${isGlassTheme ? 'glass-sidebar' : ''} h-full flex flex-col shrink-0 select-none overflow-hidden`}
+                    style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
                     {activeActivity === 'files' && (
                       <div className="flex flex-col h-full w-full overflow-hidden">
@@ -1158,13 +1211,13 @@ export default function App() {
                               </p>
                               <button
                                 onClick={handleOpenFolder}
-                                className="w-full py-1.5 px-3 rounded-md bg-[#0078d4] hover:bg-[#1084d8] text-white text-[12px] font-medium transition-colors"
+                                className="w-full py-1.5 px-3 rounded-[8px] bg-[#0078d4] hover:bg-[#026ec1] text-white text-[12px] font-medium transition-colors duration-150"
                               >
                                 Open Folder
                               </button>
                               <button
                                 onClick={() => handleTriggerNewItem(null, 'folder')}
-                                className="w-full py-1.5 px-3 rounded-md bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-zinc-200 text-[12px] font-medium transition-colors"
+                                className="w-full py-1.5 px-3 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.08] text-zinc-200 text-[12px] font-medium transition-colors duration-150"
                               >
                                 New Folder
                               </button>
@@ -1423,22 +1476,25 @@ export default function App() {
                   minSize="20%"
                   className="flex flex-col overflow-hidden"
                 >
-                  {/* Editor Tab Bar (35px VS Code Dark Modern) */}
+                  {/* Editor Tab Bar (35px VS Code Dark Modern, Rounded Top Tabs) */}
                   <div
-                    className="h-[35px] border-b flex items-center justify-between pr-2 overflow-x-auto no-scrollbar shrink-0"
-                    style={{ backgroundColor: theme.tabsBg, borderColor: theme.borderColor }}
+                    className={`${isGlassTheme ? 'glass-chrome' : ''} h-[35px] border-b flex items-end justify-between px-1.5 pt-1 overflow-x-auto no-scrollbar shrink-0`}
+                    style={{
+                      backgroundColor: isGlassTheme ? undefined : theme.tabsBg,
+                      borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
+                    }}
                   >
-                    <div className="flex items-center h-full">
+                    <div className="flex items-end space-x-1 h-full">
                       {showWelcomeTab && (
                         <div
                           onClick={() => setActiveEditorView('welcome')}
-                          className={`h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer border-r border-[#2b2b2b] border-t transition-colors ${
+                          className={`h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors duration-150 ${
                             activeEditorView === 'welcome'
-                              ? 'text-white font-normal'
-                              : 'border-t-transparent text-[#858585] hover:text-[#cccccc]'
+                              ? 'text-white font-normal border-x-white/[0.08]'
+                              : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.04]'
                           }`}
                           style={{
-                            backgroundColor: activeEditorView === 'welcome' ? theme.editorBg : theme.tabsBg,
+                            backgroundColor: activeEditorView === 'welcome' ? theme.editorBg : 'transparent',
                             borderTopColor: activeEditorView === 'welcome' ? theme.accentColor : 'transparent'
                           }}
                         >
@@ -1598,13 +1654,13 @@ export default function App() {
                               e.preventDefault()
                               setTabCtxMenu({ x: e.clientX, y: e.clientY, tabPath })
                             }}
-                            className={`group h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer border-r border-[#2b2b2b] border-t transition-colors ${
+                            className={`group h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors duration-150 ${
                               isActiveTab
-                                ? 'text-white font-normal'
-                                : 'border-t-transparent text-[#858585] hover:text-[#cccccc]'
+                                ? 'text-white font-normal border-x-white/[0.08]'
+                                : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.04]'
                             }`}
                             style={{
-                              backgroundColor: isActiveTab ? theme.editorBg : theme.tabsBg,
+                              backgroundColor: isActiveTab ? theme.editorBg : 'transparent',
                               borderTopColor: isActiveTab ? theme.accentColor : 'transparent'
                             }}
                           >
@@ -2052,7 +2108,7 @@ export default function App() {
 
       {/* VS CODE / ANTIGRAVITY FLOATING UPDATE NOTIFICATION */}
       {showUpdateToast && (
-        <div className="fixed bottom-8 right-3 z-40 w-80 rounded-lg border border-white/10 bg-[#12141a]/95 backdrop-blur-md shadow-2xl p-3 text-xs text-zinc-200 space-y-2.5">
+        <div className="fixed bottom-8 right-3 z-40 w-80 glass-popover p-3 text-xs text-zinc-200 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <ArrowDownToLine className="w-3.5 h-3.5 text-sky-400 shrink-0" />
