@@ -59,6 +59,7 @@ function saveEncryptedKeys(keys: Record<string, string>): boolean {
 
 function createWindow(): BrowserWindow {
   const offset = (appWindows.size % 5) * 24
+  const isMac = process.platform === 'darwin'
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -69,7 +70,13 @@ function createWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: 'hiddenInset',
-    backgroundColor: '#14171d',
+    backgroundColor: isMac ? '#00000000' : '#181818',
+    ...(isMac
+      ? {
+          vibrancy: 'under-window' as const,
+          visualEffectState: 'active' as const
+        }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
