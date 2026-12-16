@@ -2,6 +2,18 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.4.0] - 2026-12-16
+
+### Added
+- **Claude Code / Codex / Kilo Style Agent Chat**: Upgraded `ChatSidebar` with `Code`, `Architect`, `Debug`, and `Ask` modes, interactive `@file` / `@git` / `@workspace` context mentions, `/fix` `/explain` `/refactor` `/tests` `/plan` slash commands, chat history drawer, stop button, and 1-click Apply / Review Diff.
+- **Inline `Cmd+I` AI Quick Edit**: Press `Cmd+I` in Monaco to prompt an inline edit and inspect changes in `DiffReviewModal`.
+- **Full VS Code Extension Detail Parity**: 5 tabs (`Details` with real images, `Feature Contributions` tables from Open-VSX `package.json`, `Changelog`, `Dependencies`, `Runtime Status`), 5-star visual ratings, `Auto Update` toggle, right metadata sidebar, `@sort:` filters, and `.vscode/extensions.json` workspace recommendations.
+- **Full-Width GitLens Commit Graph Tab**: Dedicated SVG multi-lane Commit Graph editor tab with branch/tag pills, avatars, copyable SHAs, search, and Commit Inspector drawer.
+- **VS Code Workbench Completeness**: Explorer `OUTLINE` & `TIMELINE` sections, FileTree & Editor Tab right-click context menus, dirty tab white dots (`●`), Run & Debug panel (`package.json` script runner), VS Code Settings Editor tab (UI + live `settings.json`), Keyboard Shortcuts tab (`⇧⌘K`), and `Alt+Z` Word Wrap toggle.
+
+### Fixed
+- **Rate-Limit-Free OTA Update Detection**: Uses IPv4 `curl -sI` on `github.com/.../releases/latest` first so shared Wi-Fi IPs never get blocked by `api.github.com` 403 rate limits.
+
 ## [1.3.3] - 2026-12-13
 
 ### Added
