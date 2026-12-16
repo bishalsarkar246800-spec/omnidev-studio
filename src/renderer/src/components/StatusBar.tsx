@@ -97,19 +97,23 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   }
 
   const livePort = liveServerUrl ? liveServerUrl.split(':').pop()?.replace(/\/.*$/, '') : null
+  const isGlassTheme = theme.id === 'vscode-dark-modern'
 
   return (
     <footer
       aria-label="Status Bar"
-      className="h-[22px] border-t flex items-center justify-between text-[12px] leading-none select-none shrink-0 text-[#cccccc] tabular-nums overflow-hidden"
-      style={{ backgroundColor: theme.statusBarBg, borderColor: theme.borderColor }}
+      className={`${isGlassTheme ? 'glass-chrome' : ''} h-[24px] border-t flex items-center justify-between text-[12px] leading-none select-none shrink-0 text-[#cccccc] tabular-nums overflow-hidden px-1`}
+      style={{
+        backgroundColor: isGlassTheme ? undefined : theme.statusBarBg,
+        borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
+      }}
     >
       {/* LEFT SIDE */}
-      <div className="flex items-center h-full min-w-0">
+      <div className="flex items-center h-full min-w-0 space-x-0.5">
         {/* Remote / Workspace Indicator Pill */}
         <button
           onClick={onClickRemoteIndicator}
-          className="h-full px-2.5 flex items-center space-x-1.5 bg-[#0078d4] hover:bg-[#1084d8] text-white font-medium transition-colors shrink-0"
+          className="h-[18px] px-2.5 rounded-[4px] flex items-center space-x-1.5 bg-[#0078d4] hover:bg-[#026ec1] text-white font-medium transition-colors duration-150 shrink-0"
           title="OmniDev Workspace — Open Start Page"
         >
           <span className="font-mono text-[11px] tracking-tighter font-semibold">&gt;&lt;</span>
@@ -117,10 +121,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         </button>
 
         {/* Git Branch + Sync */}
-        <div className="flex items-center h-full">
+        <div className="flex items-center h-full space-x-0.5">
           <button
             onClick={onClickGitBranch}
-            className="h-full px-2 flex items-center space-x-1 text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors"
+            className="h-[18px] px-1.5 rounded-[4px] flex items-center space-x-1 text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150"
             title="Checkout Branch / Open Source Control"
           >
             <GitBranch className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
@@ -131,7 +135,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </button>
           <button
             onClick={onSyncGit}
-            className="h-full px-1.5 flex items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors"
+            className="h-[18px] px-1.5 rounded-[4px] flex items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150"
             title="Synchronize Changes"
           >
             <RefreshCw
@@ -144,7 +148,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Diagnostics Counter (Errors & Warnings) */}
         <button
           onClick={onClickProblems}
-          className="h-full px-2 flex items-center space-x-2 text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors"
+          className="h-[18px] px-1.5 rounded-[4px] flex items-center space-x-2 text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150"
           title="Show Problems (⇧⌘M)"
         >
           <span className={`flex items-center space-x-1 ${errorCount > 0 ? 'text-[#f14c4c]' : ''}`}>
@@ -158,12 +162,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         </button>
       </div>
 
-      {/* RIGHT SIDE (Clickable & Stateful Items) */}
-      <div className="flex items-center h-full pr-1 overflow-x-auto no-scrollbar">
+      {/* RIGHT SIDE (Clickable & Stateful Items with Rounded 4px Hover Pills) */}
+      <div className="flex items-center h-full space-x-0.5 overflow-x-auto no-scrollbar">
         {/* Cursor Position */}
         <button
           onClick={onClickCursorPos}
-          className="h-full px-2 flex items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors shrink-0"
+          className="h-[18px] px-1.5 rounded-[4px] flex items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150 shrink-0"
           title="Go to Line/Column (⌃G)"
         >
           Ln {hasActiveFile ? cursorPos.line : 1}, Col {hasActiveFile ? cursorPos.column : 1}
@@ -172,7 +176,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Indentation (click to toggle 2 <-> 4) */}
         <button
           onClick={onToggleIndentation}
-          className="hidden md:flex h-full px-2 items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors shrink-0"
+          className="hidden md:flex h-[18px] px-1.5 rounded-[4px] items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150 shrink-0"
           title="Click to toggle indentation (Spaces: 2 / Spaces: 4)"
         >
           Spaces: {tabSize}
@@ -181,7 +185,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Encoding */}
         <button
           onClick={onClickLanguageMode}
-          className="hidden lg:flex h-full px-2 items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors shrink-0"
+          className="hidden lg:flex h-[18px] px-1.5 rounded-[4px] items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150 shrink-0"
           title="Select Encoding"
         >
           UTF-8
@@ -190,7 +194,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* End of Line */}
         <button
           onClick={onToggleEol}
-          className="hidden lg:flex h-full px-2 items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors shrink-0"
+          className="hidden lg:flex h-[18px] px-1.5 rounded-[4px] items-center text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150 shrink-0"
           title="Select End of Line Sequence (LF / CRLF)"
         >
           {eol}
@@ -199,7 +203,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Language Mode */}
         <button
           onClick={onClickLanguageMode}
-          className="h-full px-2 flex items-center space-x-1 text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors shrink-0"
+          className="h-[18px] px-1.5 rounded-[4px] flex items-center space-x-1 text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150 shrink-0"
           title="Select Language Mode"
         >
           <Braces className="w-3 h-3 text-[#858585]" strokeWidth={1.7} />
@@ -209,7 +213,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Formatter Status (Prettier) */}
         <button
           onClick={handleFormatClick}
-          className={`hidden sm:flex h-full px-2 items-center space-x-1 hover:bg-white/[0.1] transition-colors shrink-0 ${
+          className={`hidden sm:flex h-[18px] px-1.5 rounded-[4px] items-center space-x-1 hover:bg-white/[0.1] transition-colors duration-150 shrink-0 ${
             justFormatted ? 'text-[#4ec9b0]' : 'text-[#cccccc] hover:text-white'
           }`}
           title="Format Active Document with Prettier"
@@ -221,7 +225,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Live Server Toggle */}
         <button
           onClick={onToggleLiveServer}
-          className={`h-full px-2 flex items-center space-x-1 hover:bg-white/[0.1] transition-colors shrink-0 ${
+          className={`h-[18px] px-1.5 rounded-[4px] flex items-center space-x-1 hover:bg-white/[0.1] transition-colors duration-150 shrink-0 ${
             liveServerActive || liveServerUrl
               ? 'text-[#4ec9b0]'
               : 'text-[#cccccc] hover:text-white'
@@ -242,7 +246,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* AI Autocomplete Toggle */}
         <button
           onClick={onToggleAutocomplete}
-          className={`hidden xl:flex h-full px-2 items-center space-x-1 hover:bg-white/[0.1] transition-colors shrink-0 ${
+          className={`hidden xl:flex h-[18px] px-1.5 rounded-[4px] items-center space-x-1 hover:bg-white/[0.1] transition-colors duration-150 shrink-0 ${
             autocompleteEnabled ? 'text-[#cccccc] hover:text-white' : 'text-[#858585] line-through'
           }`}
           title={
@@ -261,7 +265,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Sandbox Indicator */}
         <button
           onClick={onToggleSandbox}
-          className={`hidden xl:flex h-full px-2 items-center space-x-1 hover:bg-white/[0.1] transition-colors shrink-0 ${
+          className={`hidden xl:flex h-[18px] px-1.5 rounded-[4px] items-center space-x-1 hover:bg-white/[0.1] transition-colors duration-150 shrink-0 ${
             sandboxEnabled ? 'text-[#4ec9b0]' : 'text-[#cccccc] hover:text-white'
           }`}
           title="Toggle Docker / Execution Sandbox Mode"
@@ -277,7 +281,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Active AI Model / Quota Pill (or Update status when active) */}
         <button
           onClick={onClickAiModel}
-          className={`hidden sm:flex h-full px-2 items-center space-x-1 hover:bg-white/[0.1] transition-colors shrink-0 ${
+          className={`hidden sm:flex h-[18px] px-1.5 rounded-[4px] items-center space-x-1 hover:bg-white/[0.1] transition-colors duration-150 shrink-0 ${
             updateStatus === 'available' || updateStatus === 'ready'
               ? 'text-[#3794ff]'
               : 'text-[#cccccc] hover:text-white'
@@ -297,12 +301,12 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Notification Bell */}
         <button
           onClick={onClickNotifications}
-          className="h-full px-2 flex items-center justify-center relative text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors shrink-0"
+          className="h-[18px] px-1.5 rounded-[4px] flex items-center justify-center relative text-[#cccccc] hover:bg-white/[0.1] hover:text-white transition-colors duration-150 shrink-0"
           title="Notifications & Updates"
         >
           <Bell className="w-3.5 h-3.5" strokeWidth={1.6} />
           {hasNotifications && (
-            <span className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-[#3794ff]" />
+            <span className="absolute top-0.5 right-1 w-1.5 h-1.5 rounded-full bg-[#3794ff]" />
           )}
         </button>
       </div>
