@@ -1,6 +1,6 @@
 {
   "name": "omnidev-studio",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "All-in-One AI Coding, Chat, Terminal & Live Preview Workspace",
   "main": "./out/main/index.js",
   "author": "Bishal Sarkar",
