@@ -2,6 +2,11 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.6.2] - 2026-12-21
+
+### Improved
+- **Continuous VS Code `expand` Cursor Animation**: Overrode Monaco's 20-iteration limit and typing-freeze so the cursor smoothly shrinks toward center (`scaleY(1) ↔ scaleY(0)`) and glides continuously even while actively typing.
+
 ## [1.6.1] - 2026-12-24
 
 ### Improved
