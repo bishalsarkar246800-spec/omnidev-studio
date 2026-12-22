@@ -2,9 +2,14 @@ import type { Monaco } from '@monaco-editor/react'
 
 let registeredDisposable: { dispose: () => void } | null = null
 let enabledFlag = true
+let activeLocalOllamaModel: string | null = null
 
 export function setAiAutocompleteEnabled(enabled: boolean) {
   enabledFlag = enabled
+}
+
+export function setLocalAutocompleteModel(model: string | null) {
+  activeLocalOllamaModel = model
 }
 
 /**
@@ -68,7 +73,29 @@ export function registerAiInlineCompletions(monaco: Monaco) {
       if (lineSuffix.trim().length > 0) return { items: [] }
 
       const languageId = model.getLanguageId()
-      const suggestion = computeInstantGhostSuggestion(linePrefix, languageId)
+      const instant = computeInstantGhostSuggestion(linePrefix, languageId)
+      let suggestion = instant
+
+      // If no instant structural match and a local Ollama model is active, query Ollama FIM
+      if (!suggestion && activeLocalOllamaModel && linePrefix.trim().length >= 8 && window.electronAPI?.aiInlineComplete) {
+        const startLine = Math.max(1, position.lineNumber - 15)
+        const prefix = model.getValueInRange({
+          startLineNumber: startLine,
+          startColumn: 1,
+          endLineNumber: position.lineNumber,
+          endColumn: position.column
+        })
+        const res = await window.electronAPI.aiInlineComplete({
+          model: activeLocalOllamaModel,
+          prefix,
+          suffix: lineSuffix,
+          language: languageId
+        })
+        if (res?.completion?.trim()) {
+          suggestion = res.completion
+        }
+      }
+
       if (!suggestion) return { items: [] }
 
       return {
