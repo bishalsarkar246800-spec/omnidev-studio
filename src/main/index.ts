@@ -963,6 +963,141 @@ ipcMain.handle('settings:getApiKey', async (_event, provider: string) => {
   return keys[provider.toLowerCase()] || ''
 })
 
+// --- Local AI Engine Auto-Detector (Ollama, LM Studio, Apple Silicon MLX) ---
+ipcMain.handle('ai:detectLocalModels', async () => {
+  const found: Array<{ provider: 'ollama' | 'lmstudio' | 'mlx'; model: string; endpoint: string }> = []
+
+  const tryFetchJson = async (url: string, timeoutMs = 1400): Promise<any | null> => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      const res = await fetch(url, { signal: controller.signal })
+      if (!res.ok) return null
+      return await res.json()
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  const [ollamaData, lmStudioData, mlxData] = await Promise.all([
+    tryFetchJson('http://127.0.0.1:11434/api/tags'),
+    tryFetchJson('http://127.0.0.1:1234/v1/models'),
+    tryFetchJson('http://127.0.0.1:8080/v1/models')
+  ])
+
+  if (Array.isArray(ollamaData?.models)) {
+    for (const m of ollamaData.models) {
+      if (m?.name) {
+        found.push({ provider: 'ollama', model: m.name, endpoint: 'http://127.0.0.1:11434' })
+      }
+    }
+  }
+  if (Array.isArray(lmStudioData?.data)) {
+    for (const m of lmStudioData.data) {
+      if (m?.id) {
+        found.push({ provider: 'lmstudio', model: m.id, endpoint: 'http://127.0.0.1:1234' })
+      }
+    }
+  }
+  if (Array.isArray(mlxData?.data)) {
+    for (const m of mlxData.data) {
+      if (m?.id) {
+        found.push({ provider: 'mlx', model: m.id, endpoint: 'http://127.0.0.1:8080' })
+      }
+    }
+  }
+
+  return found
+})
+
+// --- Fast Local Inline Ghost-Text Completion (Ollama FIM) ---
+ipcMain.handle(
+  'ai:inlineComplete',
+  async (_event, payload: { model: string; prefix: string; suffix: string; language: string }) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 1800)
+    try {
+      const res = await fetch('http://127.0.0.1:11434/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: payload.model || 'qwen2.5-coder',
+          prompt: `Complete the next 1-2 lines of ${payload.language} code only. No markdown, no explanation.\n${payload.prefix.slice(-500)}`,
+          stream: false,
+          options: { num_predict: 48, temperature: 0.1, stop: ['\n\n', '```'] }
+        })
+      })
+      if (!res.ok) return { completion: '' }
+      const data: any = await res.json()
+      return { completion: String(data?.response || '').replace(/^```[\w]*\n?/, '').replace(/```$/, '') }
+    } catch {
+      return { completion: '' }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+)
+
+// --- Live System RAM & Performance Metrics ---
+ipcMain.handle('system:getMetrics', async () => {
+  const mem = process.memoryUsage()
+  const appMetrics = app.getAppMetrics()
+  const totalWorkingSetKB = appMetrics.reduce((acc, m) => acc + (m.memory?.workingSetSize || 0), 0)
+  const ramMB = Math.round(totalWorkingSetKB > 0 ? totalWorkingSetKB / 1024 : mem.rss / (1024 * 1024))
+  return {
+    ramMB,
+    processCount: appMetrics.length
+  }
+})
+
+// --- Built-in REST API Client Request Runner (CORS-free via Main Process) ---
+ipcMain.handle(
+  'rest:request',
+  async (
+    _event,
+    payload: { method: string; url: string; headers?: Record<string, string>; body?: string }
+  ) => {
+    const start = Date.now()
+    try {
+      const init: RequestInit = {
+        method: payload.method || 'GET',
+        headers: payload.headers || {}
+      }
+      if (payload.body && !['GET', 'HEAD'].includes((payload.method || 'GET').toUpperCase())) {
+        init.body = payload.body
+      }
+      const res = await fetch(payload.url, init)
+      const text = await res.text()
+      const headersObj: Record<string, string> = {}
+      res.headers.forEach((v, k) => {
+        headersObj[k] = v
+      })
+      return {
+        status: res.status,
+        statusText: res.statusText,
+        durationMs: Date.now() - start,
+        sizeBytes: Buffer.byteLength(text, 'utf-8'),
+        headers: headersObj,
+        body: text,
+        error: null
+      }
+    } catch (e: any) {
+      return {
+        status: 0,
+        statusText: 'Network Error',
+        durationMs: Date.now() - start,
+        sizeBytes: 0,
+        headers: {},
+        body: '',
+        error: e?.message || 'Request failed'
+      }
+    }
+  }
+)
+
 // --- Multi-Model AI Streaming Engine ---
 ipcMain.on('ai:startStream', async (_event, payload) => {
   const { provider, model, messages, streamId } = payload
@@ -970,7 +1105,45 @@ ipcMain.on('ai:startStream', async (_event, payload) => {
   const apiKey = keys[provider.toLowerCase()] || ''
 
   try {
-    if (provider.toLowerCase() === 'ollama') {
+    const lowerProvider = provider.toLowerCase()
+    if (lowerProvider === 'lmstudio' || lowerProvider === 'mlx') {
+      const baseUrl = lowerProvider === 'lmstudio' ? 'http://127.0.0.1:1234' : 'http://127.0.0.1:8080'
+      const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: model || 'default',
+          messages,
+          stream: true
+        })
+      })
+      if (!response.body) throw new Error(`${provider} did not return a response stream.`)
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let fullResponse = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const lines = decoder.decode(value).split('\n')
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue
+          const dataStr = line.slice(6).trim()
+          if (dataStr === '[DONE]') continue
+          try {
+            const parsed = JSON.parse(dataStr)
+            const text = parsed.choices?.[0]?.delta?.content || ''
+            if (text) {
+              fullResponse += text
+              mainWindow?.webContents.send('ai:chunk', { id: streamId, chunk: text })
+            }
+          } catch {}
+        }
+      }
+      mainWindow?.webContents.send('ai:complete', { id: streamId, response: fullResponse })
+      return
+    }
+
+    if (lowerProvider === 'ollama') {
       const response = await fetch('http://localhost:11434/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
