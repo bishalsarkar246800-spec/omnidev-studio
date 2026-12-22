@@ -7,18 +7,35 @@ import {
   Laptop,
   Tablet,
   Smartphone,
-  Code2
+  Code2,
+  AlertTriangle,
+  Sparkles,
+  X
 } from 'lucide-react'
 
 interface LivePreviewProps {
   detectedUrl: string | null
+  onSendErrorToAi?: (errorMsg: string) => void
 }
 
-export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl }) => {
+export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl, onSendErrorToAi }) => {
   const [url, setUrl] = useState('http://localhost:5173')
   const [inputUrl, setInputUrl] = useState('http://localhost:5173')
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
+  const [consoleErrors, setConsoleErrors] = useState<string[]>([])
   const webviewRef = useRef<any>(null)
+
+  useEffect(() => {
+    const wv = webviewRef.current
+    if (!wv) return
+    const onConsole = (ev: any) => {
+      if (ev.level >= 2 && ev.message) {
+        setConsoleErrors((prev) => [...prev.slice(-9), String(ev.message)])
+      }
+    }
+    wv.addEventListener?.('console-message', onConsole)
+    return () => wv.removeEventListener?.('console-message', onConsole)
+  }, [url])
 
   useEffect(() => {
     if (detectedUrl) {
@@ -192,6 +209,33 @@ export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl }) => {
           />
         </div>
       </div>
+      {/* Captured Preview Console Errors Bar -> 1-Click Send to AI */}
+      {consoleErrors.length > 0 && (
+        <div className="px-3 py-1.5 bg-red-950/50 border-t border-red-500/30 flex items-center justify-between gap-2 text-[11px] text-red-200 shrink-0">
+          <div className="flex items-center space-x-1.5 min-w-0">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+            <span className="truncate font-mono">{consoleErrors[consoleErrors.length - 1]}</span>
+          </div>
+          <div className="flex items-center space-x-1 shrink-0">
+            {onSendErrorToAi && (
+              <button
+                onClick={() => onSendErrorToAi(consoleErrors.join('\n'))}
+                className="flex items-center space-x-1 px-2 py-0.5 rounded-[5px] bg-[#0078d4] hover:bg-[#026ec1] text-white font-medium"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Fix with AI</span>
+              </button>
+            )}
+            <button
+              onClick={() => setConsoleErrors([])}
+              className="p-0.5 text-red-300 hover:text-white"
+              title="Clear console errors"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
