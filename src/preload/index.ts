@@ -215,6 +215,31 @@ export interface ElectronAPI {
   dockerGetContainers: () => Promise<{ error?: string; containers?: any[] }>
   dockerAction: (action: 'start' | 'stop' | 'rm', containerId: string) => Promise<{ success: boolean; error?: string }>
 
+  // Local AI Auto-Detect, Inline Completion, System Metrics & REST Client
+  detectLocalModels: () =>
+    Promise<Array<{ provider: 'ollama' | 'lmstudio' | 'mlx'; model: string; endpoint: string }>>
+  aiInlineComplete: (payload: {
+    model: string
+    prefix: string
+    suffix: string
+    language: string
+  }) => Promise<{ completion: string }>
+  getSystemMetrics: () => Promise<{ ramMB: number; processCount: number }>
+  restRequest: (payload: {
+    method: string
+    url: string
+    headers?: Record<string, string>
+    body?: string
+  }) => Promise<{
+    status: number
+    statusText: string
+    durationMs: number
+    sizeBytes: number
+    headers: Record<string, string>
+    body: string
+    error: string | null
+  }>
+
   // Safe Storage (Encrypted Settings)
   saveApiKey: (provider: string, key: string) => Promise<boolean>
   getApiKey: (provider: string) => Promise<string>
@@ -341,6 +366,11 @@ const api: ElectronAPI = {
 
   dockerGetContainers: () => ipcRenderer.invoke('docker:getContainers'),
   dockerAction: (action, containerId) => ipcRenderer.invoke('docker:action', { action, containerId }),
+
+  detectLocalModels: () => ipcRenderer.invoke('ai:detectLocalModels'),
+  aiInlineComplete: (payload) => ipcRenderer.invoke('ai:inlineComplete', payload),
+  getSystemMetrics: () => ipcRenderer.invoke('system:getMetrics'),
+  restRequest: (payload) => ipcRenderer.invoke('rest:request', payload),
 
   saveApiKey: (provider, key) => ipcRenderer.invoke('settings:saveApiKey', provider, key),
   getApiKey: (provider) => ipcRenderer.invoke('settings:getApiKey', provider),
