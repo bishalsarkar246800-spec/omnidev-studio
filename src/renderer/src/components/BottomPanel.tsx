@@ -35,6 +35,7 @@ interface BottomPanelProps {
   onClearOutput: () => void
   detectedPorts: string[]
   onOpenPortInPreview: (url: string) => void
+  terminalCommand?: { id: number; cmd: string } | null
   onFixTerminalError?: (errorContext: string) => void
 }
 
@@ -54,6 +55,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   onClearOutput,
   detectedPorts,
   onOpenPortInPreview,
+  terminalCommand,
   onFixTerminalError
 }) => {
   const [debugInput, setDebugInput] = React.useState('')
@@ -164,7 +166,12 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
       {/* Panel Body — keep TerminalPane mounted so PTY shells persist */}
       <div className="flex-1 overflow-hidden relative">
         <div className={activeTab === 'terminal' ? 'h-full w-full' : 'hidden'}>
-          <TerminalPane bgColor={bgColor} accentColor={accentColor} onFixErrorWithAi={onFixTerminalError} />
+          <TerminalPane
+            bgColor={bgColor}
+            accentColor={accentColor}
+            externalCommand={terminalCommand}
+            onFixErrorWithAi={onFixTerminalError}
+          />
         </div>
 
         {activeTab === 'debug_console' && (
