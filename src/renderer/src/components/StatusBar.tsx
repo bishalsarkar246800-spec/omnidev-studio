@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   Cpu,
   Bell,
-  Braces
+  Braces,
+  Activity
 } from 'lucide-react'
 import type { ThemeTokens } from '../services/themes'
 
@@ -32,6 +33,7 @@ export interface StatusBarProps {
   autocompleteEnabled: boolean
   sandboxEnabled: boolean
   aiModelLabel: string
+  ramMB?: number | null
   updateStatus: string
   updatePercent: number
   updateLatestVersion?: string
@@ -69,6 +71,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   autocompleteEnabled,
   sandboxEnabled,
   aiModelLabel,
+  ramMB,
   updateStatus,
   updatePercent,
   updateLatestVersion,
@@ -277,6 +280,17 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           )}
           <span>Sandbox: {sandboxEnabled ? 'On' : 'Off'}</span>
         </button>
+
+        {/* Live Performance & RAM Monitor Pill */}
+        {typeof ramMB === 'number' && ramMB > 0 && (
+          <span
+            className="hidden 2xl:flex h-[18px] px-1.5 rounded-[4px] items-center space-x-1 text-[#858585] shrink-0"
+            title="Live OmniDev Studio Memory Usage"
+          >
+            <Activity className="w-3 h-3 text-[#4ec9b0]" strokeWidth={1.6} />
+            <span>RAM {ramMB}MB</span>
+          </span>
+        )}
 
         {/* Active AI Model / Quota Pill (or Update status when active) */}
         <button
