@@ -2,6 +2,17 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.6.0] - 2026-12-23
+
+### Added
+- **Web AI ↔ Editor 2-Way Bridge (`WebAIPane.tsx`)**: Keep-alive zero-reload webview tabs, `+` custom AI websites, 1-click `Send File` prompt injection, 1-click `Pull Code` to Monaco Diff Review, Multi-AI Battle split mode, 1-click prompt chips, and `🎤` Voice-to-Prompt.
+- **Local Autonomous AI Engine (Ollama / LM Studio / Apple Silicon MLX)**: Automatic local model detection (`ai:detectLocalModels`), `Review` vs autonomous `Auto-Build` mode (`localAgent.ts`), live Ollama FIM Tab Ghost-Text Autocomplete (`aiAutocomplete.ts`), and native streaming for LM Studio & MLX.
+- **AI Checkpoints & Token Optimization**: 1-click `Undo AI` Time-Travel Checkpoints (`checkpoints.ts`), live Token Counter & Cost Estimator, Smart Skeleton Context mode (~70% token savings), and `🎤` Voice-to-Prompt in `ChatSidebar.tsx`.
+- **Developer Power Tools**: 1-click `▶ Run` button in Editor Tab Bar, live `RAM MB` performance pill in StatusBar, Live Preview JS Console Error Capture (`Fix with AI`), built-in CORS-free REST API Client (`RestClientTab.tsx`), and Source Control `Scan Secrets` pre-commit leak scanner (`secretScanner.ts`).
+
+### Improved
+- **Antigravity Floating Rounded-Card Bento Layout**: Nested `12px` rounded floating panes inside a `6px` dark outer shell (`bento-card`), `16px` circular-corner chat conversation container, `18px` floating prompt composer, and pill-shaped Command Center search bar.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added
