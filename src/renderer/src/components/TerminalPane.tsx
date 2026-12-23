@@ -15,8 +15,9 @@ const ERROR_PATTERN = /(error:|exception|traceback|syntaxerror|typeerror|referen
 export const TerminalPane: React.FC<{
   bgColor?: string
   accentColor?: string
+  externalCommand?: { id: number; cmd: string } | null
   onFixErrorWithAi?: (errorContext: string) => void
-}> = ({ bgColor = '#181818', accentColor = '#0078d4', onFixErrorWithAi }) => {
+}> = ({ bgColor = '#181818', accentColor = '#0078d4', externalCommand, onFixErrorWithAi }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const splitContainerRef = useRef<HTMLDivElement>(null)
   const [tabs, setTabs] = useState<TerminalTab[]>([])
@@ -69,6 +70,12 @@ export const TerminalPane: React.FC<{
       createNewTab(false)
     }
   }, [])
+
+  // Execute commands pushed from Editor 1-click ▶ Run button or Local Autonomous Agent
+  useEffect(() => {
+    if (!externalCommand?.cmd || !activeTabId) return
+    window.electronAPI?.terminalWrite(activeTabId, `${externalCommand.cmd}\r`)
+  }, [externalCommand?.id])
 
   const mountOrShowTerminal = (tabId: string, host: HTMLDivElement) => {
     if (!terminalInstances.current.has(tabId)) {
