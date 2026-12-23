@@ -43,6 +43,7 @@ import {
   FileText,
   Pin,
   GitCompare,
+  Play,
   Maximize2
 } from 'lucide-react'
 import { FileTree, FileNode } from './components/FileTree'
@@ -66,6 +67,14 @@ import { StatusBar } from './components/StatusBar'
 import { LanguagePickerModal, LANGUAGE_MODES } from './components/LanguagePickerModal'
 import { NotificationCenter, type AppNotification } from './components/NotificationCenter'
 import { DiffEditorTab } from './components/DiffEditorTab'
+import { RestClientTab } from './components/RestClientTab'
+import {
+  createCheckpoint,
+  appendCheckpoint,
+  type AiCheckpoint,
+  type FileSnapshot
+} from './services/checkpoints'
+import { setLocalAutocompleteModel } from './services/aiAutocomplete'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchPanel } from './components/SearchPanel'
 import { OutlineTimelinePanel } from './components/OutlineTimelinePanel'
@@ -291,7 +300,86 @@ export default function App() {
       editorRef.current.focus?.()
     }
   }
-  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings' | 'diff'>('file')
+  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings' | 'diff' | 'rest'>('file')
+  const [showRestTab, setShowRestTab] = useState(false)
+  const [localModels, setLocalModels] = useState<
+    Array<{ provider: 'ollama' | 'lmstudio' | 'mlx'; model: string; endpoint: string }>
+  >([])
+  const [ramMB, setRamMB] = useState<number | null>(null)
+  const [checkpoints, setCheckpoints] = useState<AiCheckpoint[]>([])
+  const [terminalCommand, setTerminalCommand] = useState<{ id: number; cmd: string } | null>(null)
+
+  const refreshLocalModels = async () => {
+    if (!window.electronAPI?.detectLocalModels) return
+    try {
+      const detected = await window.electronAPI.detectLocalModels()
+      setLocalModels(detected || [])
+      const firstOllama = (detected || []).find((m) => m.provider === 'ollama')
+      setLocalAutocompleteModel(firstOllama ? firstOllama.model : null)
+    } catch {}
+  }
+
+  useEffect(() => {
+    refreshLocalModels()
+    const pollMetrics = async () => {
+      try {
+        const m = await window.electronAPI?.getSystemMetrics?.()
+        if (m?.ramMB) setRamMB(m.ramMB)
+      } catch {}
+    }
+    pollMetrics()
+    const timer = window.setInterval(pollMetrics, 8000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const runInTerminal = (cmd: string) => {
+    setShowTerminal(true)
+    setActiveBottomTab('terminal')
+    setTerminalCommand({ id: Date.now(), cmd })
+  }
+
+  const handleRunActiveFile = () => {
+    if (!activeFilePath || !activeFilePath.startsWith('/')) {
+      pushNotification('warning', 'Save File First', 'Save this Untitled file to disk (⌘S) before running.')
+      return
+    }
+    const q = JSON.stringify(activeFilePath)
+    const lower = activeFilePath.toLowerCase()
+    let cmd = ''
+    if (lower.endsWith('.py')) cmd = `python3 ${q}`
+    else if (lower.endsWith('.js') || lower.endsWith('.mjs')) cmd = `node ${q}`
+    else if (lower.endsWith('.ts') || lower.endsWith('.tsx')) cmd = `npx tsx ${q}`
+    else if (lower.endsWith('.cpp') || lower.endsWith('.cc')) cmd = `g++ -std=c++17 ${q} -o /tmp/omnidev_run && /tmp/omnidev_run`
+    else if (lower.endsWith('.c')) cmd = `gcc ${q} -o /tmp/omnidev_run && /tmp/omnidev_run`
+    else if (lower.endsWith('.java')) cmd = `java ${q}`
+    else if (lower.endsWith('.go')) cmd = `go run ${q}`
+    else if (lower.endsWith('.sh') || lower.endsWith('.zsh')) cmd = `bash ${q}`
+    else {
+      pushNotification('info', 'Run File', 'Unsupported extension for 1-click Run. Use Terminal directly.')
+      return
+    }
+    runInTerminal(cmd)
+  }
+
+  const handleRestoreCheckpoint = async (checkpointId: string) => {
+    const target = checkpoints.find((c) => c.id === checkpointId)
+    if (!target || !window.electronAPI) return
+    for (const snap of target.files) {
+      if (snap.previousContent === null) {
+        await window.electronAPI.deleteItem(snap.filePath)
+        setOpenTabs((prev) => prev.filter((t) => t !== snap.filePath))
+      } else {
+        if (snap.filePath.startsWith('/')) {
+          await window.electronAPI.writeFile(snap.filePath, snap.previousContent)
+        }
+        setFileContents((prev) => ({ ...prev, [snap.filePath]: snap.previousContent! }))
+        setDirtyFiles((prev) => ({ ...prev, [snap.filePath]: false }))
+      }
+    }
+    setCheckpoints((prev) => prev.filter((c) => c.id !== checkpointId))
+    refreshFiles()
+    pushNotification('success', 'Checkpoint Restored', `Reverted: ${target.label}`)
+  }
   const [isLanguagePickerOpen, setIsLanguagePickerOpen] = useState(false)
   const [languageOverrides, setLanguageOverrides] = useState<Record<string, string>>({})
   const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false)
@@ -344,6 +432,7 @@ export default function App() {
 
   const handleApplyMultipleFiles = async (files: Array<{ filePath: string; content: string }>) => {
     if (!window.electronAPI) return
+    const snapshots: FileSnapshot[] = []
     let applied = 0
     for (const item of files) {
       const targetPath = item.filePath.startsWith('/')
@@ -352,6 +441,13 @@ export default function App() {
         ? `${projectPath.replace(/\/$/, '')}/${item.filePath.replace(/^\/+/, '')}`
         : null
       if (!targetPath) continue
+      let previousContent: string | null = null
+      try {
+        previousContent = await window.electronAPI.readFile(targetPath)
+      } catch {
+        previousContent = null
+      }
+      snapshots.push({ filePath: targetPath, previousContent })
       await window.electronAPI.createFile(targetPath)
       await window.electronAPI.writeFile(targetPath, item.content)
       setFileContents((prev) => ({ ...prev, [targetPath]: item.content }))
@@ -362,8 +458,14 @@ export default function App() {
       applied += 1
     }
     if (applied > 0) {
+      setCheckpoints((prev) =>
+        appendCheckpoint(
+          prev,
+          createCheckpoint(`Composer (${applied} files)`, 'local-agent', snapshots)
+        )
+      )
       refreshFiles()
-      pushNotification('success', 'Composer Applied', `Applied edits to ${applied} file${applied > 1 ? 's' : ''}.`)
+      pushNotification('success', 'Composer Applied', `Applied edits to ${applied} file${applied > 1 ? 's' : ''} (Checkpoint saved).`)
     }
   }
 
@@ -1085,7 +1187,7 @@ export default function App() {
           </button>
           <button
             onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-            className="flex-1 h-[25px] flex items-center justify-between px-3 rounded-[8px] bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
+            className="flex-1 h-[26px] flex items-center justify-between px-3.5 rounded-full bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
             title="Search files or run commands (⌘P)"
           >
             <div className="flex items-center space-x-2 min-w-0">
@@ -1288,13 +1390,13 @@ export default function App() {
         {/* SINGLE UNIFIED VS CODE ACTIVITY BAR (Left or Right) */}
         {showActivityBar && !zenMode && activityBarLocation !== 'top' && renderUnifiedActivityBar(activityBarLocation)}
 
-        {/* Resizable Panel Layout */}
-        <div className="flex-1 flex overflow-hidden">
+        {/* Resizable Floating Rounded-Card Bento Workspace */}
+        <div className="flex-1 flex overflow-hidden p-1.5">
           <Group
             orientation="horizontal"
             className={sidebarPosition === 'right' ? 'flex-row-reverse' : ''}
           >
-            {/* 1. Primary Sidebar Pane: Explorer, Search, GitLens, Docker, or Extensions */}
+            {/* 1. Primary Sidebar Card: Explorer, Search, GitLens, Docker, or Extensions */}
             {showLeftSidebar && !zenMode && (
               <>
                 <Panel
@@ -1304,7 +1406,7 @@ export default function App() {
                   className="flex flex-col overflow-hidden"
                 >
                   <div
-                    className={`${isGlassTheme ? 'glass-sidebar' : ''} h-full flex flex-col shrink-0 select-none overflow-hidden`}
+                    className={`${isGlassTheme ? 'glass-sidebar' : ''} bento-card h-full flex flex-col shrink-0 select-none`}
                     style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
                     {activeActivity === 'files' && (
@@ -1606,18 +1708,18 @@ export default function App() {
                     )}
                   </div>
                 </Panel>
-                <Separator className="w-[1px] bg-[#2b2b2b] hover:w-[3px] hover:bg-[#0078d4] transition-all cursor-col-resize select-none" />
+                <Separator className="w-[6px] bg-transparent hover:bg-[#0078d4]/60 rounded-full transition-colors cursor-col-resize select-none" />
               </>
             )}
 
-            {/* 2. Center: Monaco Editor & Bottom Resizable Terminal */}
+            {/* 2. Center: Floating Editor Card & Floating Bottom Terminal Card */}
             <Panel defaultSize={showLeftSidebar && !zenMode ? '52%' : '68%'} minSize="30%" className="flex flex-col overflow-hidden">
               <Group orientation="vertical">
-                {/* Monaco Editor Pane with Tabs */}
+                {/* Monaco Editor Floating Card */}
                 <Panel
                   defaultSize={showTerminal && !zenMode ? (isBottomMaximized ? '25%' : '70%') : '100%'}
                   minSize="20%"
-                  className="flex flex-col overflow-hidden"
+                  className="bento-card flex flex-col"
                 >
                   {/* Editor Tab Bar (35px VS Code Dark Modern, Rounded Top Tabs) */}
                   <div
@@ -1782,6 +1884,36 @@ export default function App() {
                         </div>
                       )}
 
+                      {showRestTab && (
+                        <div
+                          onClick={() => setActiveEditorView('rest')}
+                          className={`h-full flex items-center space-x-1.5 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors ${
+                            activeEditorView === 'rest'
+                              ? 'text-white border-x-white/[0.08]'
+                              : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc]'
+                          }`}
+                          style={{
+                            backgroundColor: activeEditorView === 'rest' ? theme.editorBg : 'transparent',
+                            borderTopColor: activeEditorView === 'rest' ? theme.accentColor : 'transparent'
+                          }}
+                        >
+                          <Globe className="w-3.5 h-3.5 text-[#4ec9b0] shrink-0" />
+                          <span>REST Client</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setShowRestTab(false)
+                              if (activeEditorView === 'rest') {
+                                setActiveEditorView(activeFilePath ? 'file' : 'welcome')
+                              }
+                            }}
+                            className="hover:text-white hover:bg-white/10 rounded p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
                       {diffEditorTab && (
                         <div
                           onClick={() => setActiveEditorView('diff')}
@@ -1893,38 +2025,60 @@ export default function App() {
                       })}
                     </div>
 
-                    {activeEditorView === 'file' && activeFilePath && (
-                      <div className="flex items-center space-x-1 shrink-0">
-                        <button
-                          onClick={() => setSplitFilePath((prev) => (prev ? null : activeFilePath))}
-                          className={`p-1 rounded transition-colors ${
-                            splitFilePath
-                              ? 'bg-[#0078d4]/30 text-sky-300 border border-[#0078d4]/50'
-                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08]'
-                          }`}
-                          title="Split Editor Right (⌘\)"
-                        >
-                          <Columns2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={handleSaveActiveFile}
-                          className="flex items-center space-x-1 px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-gray-300 rounded text-xs"
-                          title="Save File (Cmd+S)"
-                        >
-                          {saveSuccess ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-400" />
-                              <span className="text-emerald-400">Saved</span>
-                            </>
-                          ) : (
-                            <>
-                              <Save className="w-3 h-3" />
-                              <span>Save</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    )}
+                    <div className="flex items-center space-x-1 shrink-0 pb-1">
+                      <button
+                        onClick={() => {
+                          setShowRestTab(true)
+                          setActiveEditorView('rest')
+                        }}
+                        className="flex items-center space-x-1 px-2 py-0.5 rounded-[5px] bg-white/[0.06] hover:bg-white/[0.12] text-[#cccccc] hover:text-white text-[11px] transition-colors"
+                        title="Open Built-in REST API Client (Mini Postman)"
+                      >
+                        <Globe className="w-3 h-3 text-[#4ec9b0]" />
+                        <span>API</span>
+                      </button>
+
+                      {activeEditorView === 'file' && activeFilePath && (
+                        <>
+                          <button
+                            onClick={handleRunActiveFile}
+                            className="flex items-center space-x-1 px-2 py-0.5 rounded-[5px] bg-emerald-600/80 hover:bg-emerald-500 text-white text-[11px] font-medium transition-colors"
+                            title="1-Click Run Active File in Terminal"
+                          >
+                            <Play className="w-3 h-3 fill-white" />
+                            <span>Run</span>
+                          </button>
+                          <button
+                            onClick={() => setSplitFilePath((prev) => (prev ? null : activeFilePath))}
+                            className={`p-1 rounded-[5px] transition-colors ${
+                              splitFilePath
+                                ? 'bg-[#0078d4]/30 text-sky-300 border border-[#0078d4]/50'
+                                : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08]'
+                            }`}
+                            title="Split Editor Right (⌘\)"
+                          >
+                            <Columns2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={handleSaveActiveFile}
+                            className="flex items-center space-x-1 px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-gray-300 rounded-[5px] text-xs"
+                            title="Save File (Cmd+S)"
+                          >
+                            {saveSuccess ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-400" />
+                                <span className="text-emerald-400">Saved</span>
+                              </>
+                            ) : (
+                              <>
+                                <Save className="w-3 h-3" />
+                                <span>Save</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   {/* Monaco Editor / Welcome / Extension Detail Canvas */}
@@ -2030,6 +2184,13 @@ export default function App() {
                         themeName={theme.name}
                         editorBg={theme.editorBg}
                       />
+                    ) : activeEditorView === 'rest' && showRestTab ? (
+                      <RestClientTab
+                        onClose={() => {
+                          setShowRestTab(false)
+                          setActiveEditorView(activeFilePath ? 'file' : 'welcome')
+                        }}
+                      />
                     ) : activeEditorView === 'diff' && diffEditorTab ? (
                       <DiffEditorTab
                         filePath={diffEditorTab.filePath}
@@ -2076,15 +2237,15 @@ export default function App() {
                   </div>
                 </Panel>
 
-                {/* Bottom Resizable VS Code Panel (Problems / Output / Terminal / Ports) */}
+                {/* Bottom Resizable Floating Card (Problems / Output / Debug Console / Terminal / Ports) */}
                 {showTerminal && !zenMode && (
                   <>
-                    <Separator className="h-[1px] bg-[#2b2b2b] hover:h-[3px] hover:bg-[#0078d4] transition-all cursor-row-resize select-none" />
+                    <Separator className="h-[6px] bg-transparent hover:bg-[#0078d4]/60 rounded-full transition-colors cursor-row-resize select-none" />
                     <Panel
                       defaultSize={isBottomMaximized ? '75%' : '30%'}
                       minSize="15%"
                       maxSize="85%"
-                      className="flex flex-col overflow-hidden"
+                      className="bento-card flex flex-col"
                     >
                       <BottomPanel
                         activeTab={activeBottomTab}
@@ -2120,6 +2281,7 @@ export default function App() {
                           setShowRightPane(true)
                           setRightTab('preview')
                         }}
+                        terminalCommand={terminalCommand}
                         onFixTerminalError={(errorContext) => {
                           setShowRightPane(true)
                           setRightTab('chat')
@@ -2137,9 +2299,9 @@ export default function App() {
 
             {showRightPane && !zenMode && (
               <>
-                <Separator className="w-[1px] bg-[#2b2b2b] hover:w-[3px] hover:bg-[#0078d4] transition-all cursor-col-resize select-none" />
+                <Separator className="w-[6px] bg-transparent hover:bg-[#0078d4]/60 rounded-full transition-colors cursor-col-resize select-none" />
 
-                {/* 3. Secondary Side Bar: Triple Mode (Web AI Free vs Custom Chat vs Live Preview) */}
+                {/* 3. Secondary Side Bar Floating Card: Web AI vs API Chat vs Live Preview */}
                 <Panel
                   defaultSize="28%"
                   minSize="20%"
@@ -2147,15 +2309,15 @@ export default function App() {
                   className="flex flex-col overflow-hidden"
                 >
                   <div
-                    className="h-full flex flex-col shrink-0 overflow-hidden"
-                    style={{ backgroundColor: theme.sideBarBg }}
+                    className={`${isGlassTheme ? 'glass-sidebar' : ''} bento-card h-full flex flex-col shrink-0`}
+                    style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
                     {/* Clean Hairline Segmented Mode Switcher */}
                     <div
                       className="h-9 border-b flex items-center justify-between px-2 shrink-0"
-                      style={{ backgroundColor: theme.titleBarBg, borderColor: theme.borderColor }}
+                      style={{ backgroundColor: isGlassTheme ? 'rgba(24,24,24,0.65)' : theme.titleBarBg, borderColor: 'rgba(255,255,255,0.08)' }}
                     >
-                      <div className="flex items-center space-x-0.5 w-full bg-black/25 p-0.5 rounded-md border border-white/[0.06]">
+                      <div className="flex items-center space-x-0.5 w-full bg-black/30 p-0.5 rounded-[10px] border border-white/[0.08]">
                         <button
                           onClick={() => setRightTab('web_ai')}
                           className={`flex-1 flex items-center justify-center space-x-1.5 px-2 py-1 text-[11px] rounded font-medium transition-colors ${
@@ -2198,7 +2360,24 @@ export default function App() {
                     {/* Right Content */}
                     <div className="flex-1 overflow-hidden">
                       {rightTab === 'web_ai' ? (
-                        <WebAIPane />
+                        <WebAIPane
+                          activeFilePath={activeFilePath}
+                          activeFileContent={activeFilePath ? fileContents[activeFilePath] || '' : ''}
+                          onPullCodeToEditor={(code) => {
+                            if (activeFilePath) {
+                              setCheckpoints((prev) =>
+                                appendCheckpoint(
+                                  prev,
+                                  createCheckpoint(`Web AI Pull (${activeFilePath.split('/').pop()})`, 'web-ai', [
+                                    { filePath: activeFilePath, previousContent: fileContents[activeFilePath] || '' }
+                                  ])
+                                )
+                              )
+                            }
+                            setDiffModal({ isOpen: true, proposedContent: code })
+                          }}
+                          onNotify={(type, title, message) => pushNotification(type, title, message)}
+                        />
                       ) : rightTab === 'chat' ? (
                         <ChatSidebar
                           activeFilePath={activeFilePath}
@@ -2207,8 +2386,21 @@ export default function App() {
                           fileTree={fileTree}
                           gitStatus={gitStatus}
                           externalPrompt={terminalAiPrompt}
+                          localModels={localModels}
+                          checkpoints={checkpoints}
+                          onRefreshLocalModels={refreshLocalModels}
+                          onRestoreCheckpoint={handleRestoreCheckpoint}
+                          onRunAgentCommand={runInTerminal}
                           onApplyCodeToFile={(code) => {
                             if (activeFilePath) {
+                              setCheckpoints((prev) =>
+                                appendCheckpoint(
+                                  prev,
+                                  createCheckpoint(`AI Edit (${activeFilePath.split('/').pop()})`, 'api-chat', [
+                                    { filePath: activeFilePath, previousContent: fileContents[activeFilePath] || '' }
+                                  ])
+                                )
+                              )
                               setFileContents((prev) => ({ ...prev, [activeFilePath]: code }))
                               setDirtyFiles((prev) => ({ ...prev, [activeFilePath]: true }))
                             }
@@ -2219,7 +2411,16 @@ export default function App() {
                           }}
                         />
                       ) : (
-                        <LivePreview detectedUrl={detectedUrl} />
+                        <LivePreview
+                          detectedUrl={detectedUrl}
+                          onSendErrorToAi={(errMsg) => {
+                            setRightTab('chat')
+                            setTerminalAiPrompt({
+                              id: Date.now(),
+                              text: `Fix this browser preview console error:\n\`\`\`\n${errMsg}\n\`\`\``
+                            })
+                          }}
+                        />
                       )}
                     </div>
                   </div>
@@ -2266,7 +2467,12 @@ export default function App() {
           liveServerActive={liveServerActive}
           autocompleteEnabled={autocompleteEnabled}
           sandboxEnabled={sandboxEnabled}
-          aiModelLabel="Local MLX / AI Ready"
+          ramMB={ramMB}
+          aiModelLabel={
+            localModels.length > 0
+              ? `${localModels[0].model} · Local`
+              : 'Local MLX / AI Ready'
+          }
           updateStatus={updateState.status}
           updatePercent={updateState.percent}
           updateLatestVersion={updateState.latestVersion}
