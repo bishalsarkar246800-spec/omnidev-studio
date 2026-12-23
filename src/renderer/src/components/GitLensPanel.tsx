@@ -15,8 +15,10 @@ import {
   Check,
   GitCommit,
   FileDiff,
+  ShieldAlert,
   X
 } from 'lucide-react'
+import { scanContentForSecrets, type SecretFinding } from '../services/secretScanner'
 
 export interface GitCommitItem {
   hash: string
@@ -397,6 +399,27 @@ export const SourceControlView: React.FC<{
   const [commitMessage, setCommitMessage] = useState('')
   const [amend, setAmend] = useState(false)
   const [isComposing, setIsComposing] = useState(false)
+  const [secretFindings, setSecretFindings] = useState<SecretFinding[] | null>(null)
+  const [isScanningSecrets, setIsScanningSecrets] = useState(false)
+
+  const handleScanSecrets = async () => {
+    if (!projectPath || !window.electronAPI?.readFile) return
+    setIsScanningSecrets(true)
+    try {
+      const findings: SecretFinding[] = []
+      const targets = (gitStatus?.changes || []).slice(0, 25)
+      for (const item of targets) {
+        const full = `${projectPath.replace(/\/$/, '')}/${item.path}`
+        try {
+          const content = await window.electronAPI.readFile(full)
+          findings.push(...scanContentForSecrets(item.path, content))
+        } catch {}
+      }
+      setSecretFindings(findings)
+    } finally {
+      setIsScanningSecrets(false)
+    }
+  }
   const [isCommitting, setIsCommitting] = useState(false)
   const [showFiles, setShowFiles] = useState(true)
 
@@ -494,6 +517,15 @@ export const SourceControlView: React.FC<{
 
         <div className="flex items-center space-x-1">
           <button
+            onClick={handleScanSecrets}
+            disabled={isScanningSecrets}
+            className="flex items-center space-x-0.5 px-1.5 py-0.5 rounded hover:bg-white/10 text-amber-300/90 hover:text-amber-200 text-[10px]"
+            title="Scan modified files for leaked API keys, tokens, and console.logs before committing"
+          >
+            <ShieldAlert className="w-3 h-3" />
+            <span>{isScanningSecrets ? 'Scanning...' : 'Scan Secrets'}</span>
+          </button>
+          <button
             onClick={handleStash}
             className="flex items-center space-x-0.5 px-1.5 py-0.5 rounded hover:bg-white/10 text-gray-400 hover:text-white text-[10px]"
             title="Stash all working changes"
@@ -517,6 +549,28 @@ export const SourceControlView: React.FC<{
           </button>
         </div>
       </div>
+
+      {/* Secret Leak Scanner Results Banner */}
+      {secretFindings !== null && (
+        <div className="px-2 py-1.5 border-b border-white/[0.08] bg-black/30 text-[10.5px] shrink-0 space-y-1">
+          <div className="flex items-center justify-between">
+            <span className={secretFindings.length > 0 ? 'text-amber-300 font-medium' : 'text-emerald-400 font-medium'}>
+              {secretFindings.length > 0
+                ? `⚠️ ${secretFindings.length} potential issue${secretFindings.length > 1 ? 's' : ''} found`
+                : '✓ No leaked secrets or debug logs found'}
+            </span>
+            <button onClick={() => setSecretFindings(null)} className="text-gray-400 hover:text-white">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+          {secretFindings.slice(0, 5).map((f, i) => (
+            <div key={i} className="text-[10px] text-gray-300 truncate font-mono">
+              <span className={f.severity === 'critical' ? 'text-red-400' : 'text-amber-300'}>[{f.kind}]</span>{' '}
+              {f.filePath}:{f.line}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Filter & Changed Files List */}
       {showFiles && (
