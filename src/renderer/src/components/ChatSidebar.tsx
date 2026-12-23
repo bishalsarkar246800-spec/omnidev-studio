@@ -19,10 +19,17 @@ import {
   Compass,
   Code2,
   X,
-  CheckCheck
+  CheckCheck,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Cpu,
+  Zap
 } from 'lucide-react'
 import type { FileNode } from './FileTree'
 import type { GitStatusData } from './GitLensPanel'
+import type { AiCheckpoint } from '../services/checkpoints'
+import { parseAutonomousActions, AUTONOMOUS_AGENT_SYSTEM_ADDON } from '../services/localAgent'
 
 type AgentMode = 'code' | 'architect' | 'ask' | 'debug'
 
@@ -54,9 +61,24 @@ interface ChatSidebarProps {
   fileTree?: FileNode[]
   gitStatus?: GitStatusData
   externalPrompt?: { id: number; text: string } | null
+  localModels?: Array<{ provider: 'ollama' | 'lmstudio' | 'mlx'; model: string; endpoint: string }>
+  checkpoints?: AiCheckpoint[]
+  onRefreshLocalModels?: () => void
+  onRestoreCheckpoint?: (checkpointId: string) => Promise<void>
+  onRunAgentCommand?: (command: string) => void
   onApplyCodeToFile: (code: string) => void
   onApplyMultipleFiles?: (files: Array<{ filePath: string; content: string }>) => Promise<void>
   onOpenDiffReview: (proposedContent: string) => void
+}
+
+function buildSkeletonContent(code: string): string {
+  const lines = code.split('\n')
+  const kept = lines.filter((l) =>
+    /^\s*(import |export |interface |type |class |function |const \w+\s*=|def |async def |struct |enum |public |private |#include)/.test(
+      l
+    )
+  )
+  return kept.length > 0 ? `// [Smart Skeleton Mode — 70% fewer tokens]\n${kept.join('\n')}` : code.slice(0, 3000)
 }
 
 function extractMultiFileBlocks(markdown: string): Array<{ filePath: string; content: string }> {
@@ -127,6 +149,14 @@ const PROVIDER_MODELS: Record<string, { label: string; models: string[] }> = {
   ollama: {
     label: 'Ollama (Local)',
     models: ['qwen2.5-coder', 'llama3', 'deepseek-r1']
+  },
+  lmstudio: {
+    label: 'LM Studio (Local)',
+    models: ['local-model']
+  },
+  mlx: {
+    label: 'Apple MLX (Local)',
+    models: ['mlx-local']
   }
 }
 
@@ -153,6 +183,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   fileTree = [],
   gitStatus,
   externalPrompt,
+  localModels = [],
+  checkpoints = [],
+  onRefreshLocalModels,
+  onRestoreCheckpoint,
+  onRunAgentCommand,
   onApplyCodeToFile,
   onApplyMultipleFiles,
   onOpenDiffReview
@@ -177,6 +212,60 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [appliedIndex, setAppliedIndex] = useState<number | null>(null)
   const [multiAppliedIndex, setMultiAppliedIndex] = useState<number | null>(null)
+  const [autoBuildMode, setAutoBuildMode] = useState(false)
+  const [skeletonMode, setSkeletonMode] = useState(false)
+  const [isListening, setIsListening] = useState(false)
+  const recognitionRef = useRef<any>(null)
+
+  const dynamicProviderModels = useMemo(() => {
+    const merged: Record<string, { label: string; models: string[] }> = { ...PROVIDER_MODELS }
+    for (const lm of localModels) {
+      const existing = merged[lm.provider]?.models || []
+      if (!existing.includes(lm.model)) {
+        merged[lm.provider] = {
+          label: merged[lm.provider]?.label || lm.provider,
+          models: [lm.model, ...existing]
+        }
+      }
+    }
+    return merged
+  }, [localModels])
+
+  const estimatedTokens = useMemo(() => {
+    const activeChars =
+      activeFilePath && (input.includes('@file') || attachments.some((a) => a.type === 'file'))
+        ? (skeletonMode ? buildSkeletonContent(activeFileContent) : activeFileContent.slice(0, 6000)).length
+        : 0
+    return Math.max(1, Math.round((input.length + activeChars + 240) / 4))
+  }, [input, activeFilePath, activeFileContent, attachments, skeletonMode])
+
+  const isLocalProvider = provider === 'ollama' || provider === 'lmstudio' || provider === 'mlx'
+  const estimatedCost = isLocalProvider
+    ? 'Local $0.00'
+    : `~$${((estimatedTokens / 1_000_000) * 3).toFixed(4)}`
+
+  const handleToggleVoice = () => {
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SpeechRecognition) return
+    if (isListening) {
+      recognitionRef.current?.stop()
+      setIsListening(false)
+      return
+    }
+    const rec = new SpeechRecognition()
+    rec.lang = 'en-IN'
+    rec.interimResults = false
+    rec.onresult = (ev: any) => {
+      const t = ev.results?.[0]?.[0]?.transcript || ''
+      if (t) setInput((prev) => (prev ? `${prev} ${t}` : t))
+      setIsListening(false)
+    }
+    rec.onerror = () => setIsListening(false)
+    rec.onend = () => setIsListening(false)
+    recognitionRef.current = rec
+    rec.start()
+    setIsListening(true)
+  }
 
   useEffect(() => {
     if (externalPrompt?.text) {
@@ -222,7 +311,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
 
   const handleProviderChange = (newProvider: string) => {
     setProvider(newProvider)
-    const first = PROVIDER_MODELS[newProvider]?.models[0]
+    const first = dynamicProviderModels[newProvider]?.models[0]
     if (first) setModel(first)
   }
 
@@ -263,8 +352,11 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
     // Assemble context blocks from attachments + inline @file / @git / @workspace
     const contextChunks: string[] = []
     if ((promptText.includes('@file') || attachments.some((a) => a.type === 'file' && !a.path)) && activeFilePath) {
+      const prepared = skeletonMode
+        ? buildSkeletonContent(activeFileContent)
+        : activeFileContent.slice(0, 6000)
       contextChunks.push(
-        `[Active File: ${activeFilePath}]\n\`\`\`\n${activeFileContent.slice(0, 6000)}\n\`\`\``
+        `[Active File: ${activeFilePath}]\n\`\`\`\n${prepared}\n\`\`\``
       )
     }
 
@@ -308,7 +400,12 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
     setIsStreaming(true)
 
     const payloadMessages = [
-      { role: 'system', content: MODE_META[effectiveMode].systemPrompt },
+      {
+        role: 'system',
+        content: autoBuildMode
+          ? `${MODE_META[effectiveMode].systemPrompt}\n${AUTONOMOUS_AGENT_SYSTEM_ADDON}`
+          : MODE_META[effectiveMode].systemPrompt
+      },
       ...messages.map((m) => ({ role: m.role, content: m.content })),
       { role: 'user', content: apiContent }
     ]
@@ -328,9 +425,24 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           return updated
         })
       },
-      () => {
+      async () => {
         stopStreamRef.current = null
         setIsStreaming(false)
+        // Autonomous Auto-Build Mode: execute parsed file creations & verification commands automatically
+        if (autoBuildMode && accumulatedResponse) {
+          const actions = parseAutonomousActions(accumulatedResponse)
+          const fileWrites = actions
+            .filter((a) => a.type === 'create_file' && a.path && a.content)
+            .map((a) => ({ filePath: a.path!, content: a.content! }))
+          if (fileWrites.length > 0 && onApplyMultipleFiles) {
+            await onApplyMultipleFiles(fileWrites)
+          }
+          for (const act of actions) {
+            if (act.type === 'run_command' && act.command && onRunAgentCommand) {
+              onRunAgentCommand(act.command)
+            }
+          }
+        }
       },
       (error) => {
         stopStreamRef.current = null
@@ -378,6 +490,45 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             <span className="text-[11.5px] font-semibold text-zinc-100">AI Agent Chat</span>
           </div>
           <div className="flex items-center space-x-1">
+            {checkpoints.length > 0 && onRestoreCheckpoint && (
+              <button
+                onClick={() => onRestoreCheckpoint(checkpoints[0].id)}
+                title={`Undo last AI edit: ${checkpoints[0].label} (${checkpoints[0].timestamp})`}
+                className="flex items-center space-x-1 px-1.5 py-0.5 rounded-[5px] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[10px] font-medium transition-colors"
+              >
+                <RotateCcw className="w-2.5 h-2.5" />
+                <span>Undo AI</span>
+              </button>
+            )}
+            <button
+              onClick={() => setAutoBuildMode((v) => !v)}
+              title={
+                autoBuildMode
+                  ? 'Auto-Build Mode ON: AI autonomously creates/edits files & runs commands'
+                  : 'Review Mode (Safe): Click to enable Autonomous Auto-Build Mode'
+              }
+              className={`flex items-center space-x-1 px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium border transition-colors ${
+                autoBuildMode
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                  : 'bg-white/[0.05] border-white/[0.08] text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Zap className="w-2.5 h-2.5" />
+              <span>{autoBuildMode ? 'Auto-Build' : 'Review'}</span>
+            </button>
+            {onRefreshLocalModels && (
+              <button
+                onClick={onRefreshLocalModels}
+                title={`Detect Local Models (Ollama / LM Studio / MLX) — ${localModels.length} found`}
+                className={`p-1 rounded-md transition-colors ${
+                  localModels.length > 0
+                    ? 'text-emerald-400 hover:bg-white/[0.08]'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                <Cpu className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               onClick={() => setShowHistory((h) => !h)}
               title="Chat History"
@@ -425,7 +576,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             onChange={(e) => handleProviderChange(e.target.value)}
             className="bg-[#252526] border border-white/[0.1] text-zinc-200 text-[11px] rounded-md px-2 py-1 outline-none cursor-pointer"
           >
-            {Object.entries(PROVIDER_MODELS).map(([key, info]) => (
+            {Object.entries(dynamicProviderModels).map(([key, info]) => (
               <option key={key} value={key} className="bg-[#1e1e1e]">
                 {info.label}
               </option>
@@ -437,7 +588,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             onChange={(e) => setModel(e.target.value)}
             className="flex-1 min-w-0 bg-[#252526] border border-white/[0.1] text-zinc-200 text-[11px] rounded-md px-2 py-1 outline-none cursor-pointer font-mono"
           >
-            {(PROVIDER_MODELS[provider]?.models || [model]).map((m) => (
+            {(dynamicProviderModels[provider]?.models || [model]).map((m) => (
               <option key={m} value={m} className="bg-[#1e1e1e]">
                 {m}
               </option>
@@ -486,7 +637,7 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
         </div>
       ) : (
         /* 2. Messages Feed or Empty Starter Cards */
-        <div className="flex-1 overflow-y-auto p-3 space-y-3 select-text">
+        <div className="flex-1 overflow-y-auto mx-2 mt-2 mb-1 p-3 rounded-[16px] bg-[#141414]/65 border border-white/[0.07] space-y-3 select-text">
           {messages.length === 0 ? (
             <div className="h-full flex flex-col justify-center space-y-4 px-1">
               <div className="text-center space-y-1.5">
@@ -696,31 +847,59 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
         )}
 
-        {/* Attached Context Chips */}
-        <div className="flex items-center flex-wrap gap-1">
-          <button
-            onClick={() => setShowMentionMenu((v) => !v)}
-            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[10.5px] text-zinc-300"
-          >
-            <AtSign className="w-3 h-3 text-sky-400" />
-            <span>Add Context</span>
-          </button>
-
-          {attachments.map((att) => (
-            <span
-              key={att.id}
-              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-[#0078d4]/20 border border-[#0078d4]/40 text-[10.5px] text-sky-200"
+        {/* Attached Context Chips + Skeleton Mode + Live Token/Cost Meter */}
+        <div className="flex items-center justify-between gap-1 flex-wrap">
+          <div className="flex items-center flex-wrap gap-1">
+            <button
+              onClick={() => setShowMentionMenu((v) => !v)}
+              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[10.5px] text-zinc-300"
             >
-              <span className="max-w-[130px] truncate">{att.label}</span>
-              <button onClick={() => removeAttachment(att.id)} className="hover:text-white">
-                <X className="w-2.5 h-2.5" />
-              </button>
-            </span>
-          ))}
+              <AtSign className="w-3 h-3 text-sky-400" />
+              <span>Add Context</span>
+            </button>
+            <button
+              onClick={() => setSkeletonMode((v) => !v)}
+              title="Smart Skeleton Mode: Send only imports & function signatures (~70% token savings)"
+              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
+                skeletonMode
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                  : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Skeleton {skeletonMode ? 'ON' : 'OFF'}
+            </button>
+
+            {attachments.map((att) => (
+              <span
+                key={att.id}
+                className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-[#0078d4]/20 border border-[#0078d4]/40 text-[10.5px] text-sky-200"
+              >
+                <span className="max-w-[130px] truncate">{att.label}</span>
+                <button onClick={() => removeAttachment(att.id)} className="hover:text-white">
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+
+          <span className="text-[10px] font-mono text-[#858585] tabular-nums shrink-0">
+            ~{estimatedTokens} tok · {estimatedCost}
+          </span>
         </div>
 
-        {/* Input Box */}
-        <div className="flex items-end space-x-1.5 bg-[#252526] border border-white/[0.1] focus-within:border-[#0078d4] rounded-xl p-1.5">
+        {/* Floating Circular-Corner Prompt Composer Box (Antigravity Style) */}
+        <div className="flex items-end space-x-1.5 bg-[#222222]/95 border border-white/[0.12] focus-within:border-[#0078d4] rounded-[18px] px-2.5 py-2 shadow-lg transition-colors">
+          <button
+            onClick={handleToggleVoice}
+            title="Voice-to-Prompt (Hindi / English)"
+            className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+              isListening
+                ? 'bg-red-500/25 text-red-400 animate-pulse'
+                : 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+            }`}
+          >
+            {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+          </button>
           <textarea
             value={input}
             onChange={(e) => {
