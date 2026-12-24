@@ -2025,59 +2025,54 @@ export default function App() {
                       })}
                     </div>
 
-                    <div className="flex items-center space-x-1 shrink-0 pb-1">
+                    <div className="flex items-center space-x-0.5 shrink-0 pb-1">
+                      {activeEditorView === 'file' && activeFilePath && (
+                        <>
+                          <button
+                            onClick={handleRunActiveFile}
+                            className="p-1.5 rounded-[5px] text-[#858585] hover:text-white hover:bg-white/[0.08] transition-colors"
+                            title="Run Active File in Terminal"
+                          >
+                            <Play className="w-3.5 h-3.5" strokeWidth={1.7} />
+                          </button>
+                          <button
+                            onClick={() => setSplitFilePath((prev) => (prev ? null : activeFilePath))}
+                            className={`p-1.5 rounded-[5px] transition-colors ${
+                              splitFilePath
+                                ? 'text-white bg-white/[0.12]'
+                                : 'text-[#858585] hover:text-white hover:bg-white/[0.08]'
+                            }`}
+                            title="Split Editor Right (⌘\)"
+                          >
+                            <Columns2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+                          </button>
+                          <button
+                            onClick={handleSaveActiveFile}
+                            className="p-1.5 rounded-[5px] text-[#858585] hover:text-white hover:bg-white/[0.08] transition-colors"
+                            title="Save File (⌘S)"
+                          >
+                            {saveSuccess ? (
+                              <Check className="w-3.5 h-3.5 text-[#4ec9b0]" strokeWidth={2} />
+                            ) : (
+                              <Save className="w-3.5 h-3.5" strokeWidth={1.6} />
+                            )}
+                          </button>
+                        </>
+                      )}
                       <button
                         onClick={() => {
                           setShowRestTab(true)
                           setActiveEditorView('rest')
                         }}
-                        className="flex items-center space-x-1 px-2 py-0.5 rounded-[5px] bg-white/[0.06] hover:bg-white/[0.12] text-[#cccccc] hover:text-white text-[11px] transition-colors"
-                        title="Open Built-in REST API Client (Mini Postman)"
+                        className={`p-1.5 rounded-[5px] transition-colors ${
+                          activeEditorView === 'rest'
+                            ? 'text-white bg-white/[0.12]'
+                            : 'text-[#858585] hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                        title="Open REST API Client"
                       >
-                        <Globe className="w-3 h-3 text-[#4ec9b0]" />
-                        <span>API</span>
+                        <Globe className="w-3.5 h-3.5" strokeWidth={1.6} />
                       </button>
-
-                      {activeEditorView === 'file' && activeFilePath && (
-                        <>
-                          <button
-                            onClick={handleRunActiveFile}
-                            className="flex items-center space-x-1 px-2 py-0.5 rounded-[5px] bg-emerald-600/80 hover:bg-emerald-500 text-white text-[11px] font-medium transition-colors"
-                            title="1-Click Run Active File in Terminal"
-                          >
-                            <Play className="w-3 h-3 fill-white" />
-                            <span>Run</span>
-                          </button>
-                          <button
-                            onClick={() => setSplitFilePath((prev) => (prev ? null : activeFilePath))}
-                            className={`p-1 rounded-[5px] transition-colors ${
-                              splitFilePath
-                                ? 'bg-[#0078d4]/30 text-sky-300 border border-[#0078d4]/50'
-                                : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08]'
-                            }`}
-                            title="Split Editor Right (⌘\)"
-                          >
-                            <Columns2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={handleSaveActiveFile}
-                            className="flex items-center space-x-1 px-2.5 py-0.5 bg-white/10 hover:bg-white/20 text-gray-300 rounded-[5px] text-xs"
-                            title="Save File (Cmd+S)"
-                          >
-                            {saveSuccess ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-400" />
-                                <span className="text-emerald-400">Saved</span>
-                              </>
-                            ) : (
-                              <>
-                                <Save className="w-3 h-3" />
-                                <span>Save</span>
-                              </>
-                            )}
-                          </button>
-                        </>
-                      )}
                     </div>
                   </div>
 
@@ -2312,48 +2307,39 @@ export default function App() {
                     className={`${isGlassTheme ? 'glass-sidebar' : ''} bento-card h-full flex flex-col shrink-0`}
                     style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
-                    {/* Clean Hairline Segmented Mode Switcher */}
+                    {/* Clean VS Code Flat Underline Panel Tabs (Zero Boxy Pill Clutter) */}
                     <div
-                      className="h-9 border-b flex items-center justify-between px-2 shrink-0"
-                      style={{ backgroundColor: isGlassTheme ? 'rgba(24,24,24,0.65)' : theme.titleBarBg, borderColor: 'rgba(255,255,255,0.08)' }}
+                      className="h-[35px] border-b flex items-center justify-between px-3 shrink-0 select-none"
+                      style={{ backgroundColor: isGlassTheme ? 'rgba(24,24,24,0.72)' : theme.titleBarBg, borderColor: 'rgba(255,255,255,0.08)' }}
                     >
-                      <div className="flex items-center space-x-0.5 w-full bg-black/30 p-0.5 rounded-[10px] border border-white/[0.08]">
-                        <button
-                          onClick={() => setRightTab('web_ai')}
-                          className={`flex-1 flex items-center justify-center space-x-1.5 px-2 py-1 text-[11px] rounded font-medium transition-colors ${
-                            rightTab === 'web_ai'
-                              ? 'bg-white/[0.1] text-zinc-100 border border-white/[0.08]'
-                              : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'
-                          }`}
-                          title="Gemini, ChatGPT, Claude Web Workspace"
-                        >
-                          <Globe className="w-3 h-3" />
-                          <span>Web AI</span>
-                        </button>
-
-                        <button
-                          onClick={() => setRightTab('chat')}
-                          className={`flex-1 flex items-center justify-center space-x-1.5 px-2 py-1 text-[11px] rounded font-medium transition-colors ${
-                            rightTab === 'chat'
-                              ? 'bg-white/[0.1] text-zinc-100 border border-white/[0.08]'
-                              : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'
-                          }`}
-                        >
-                          <Code2 className="w-3 h-3" />
-                          <span>API Chat</span>
-                        </button>
-
-                        <button
-                          onClick={() => setRightTab('preview')}
-                          className={`flex-1 flex items-center justify-center space-x-1.5 px-2 py-1 text-[11px] rounded font-medium transition-colors ${
-                            rightTab === 'preview'
-                              ? 'bg-white/[0.1] text-zinc-100 border border-white/[0.08]'
-                              : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'
-                          }`}
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>Preview</span>
-                        </button>
+                      <div className="flex items-center space-x-4 h-full">
+                        {(
+                          [
+                            { id: 'web_ai', label: 'WEB AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
+                            { id: 'chat', label: 'AGENT', title: 'Local & API AI Agent Chat' },
+                            { id: 'preview', label: 'PREVIEW', title: 'Live Localhost Preview' }
+                          ] as const
+                        ).map((tab) => {
+                          const active = rightTab === tab.id
+                          return (
+                            <button
+                              key={tab.id}
+                              onClick={() => setRightTab(tab.id)}
+                              title={tab.title}
+                              className={`h-full relative flex items-center text-[11px] font-medium tracking-wide transition-colors ${
+                                active ? 'text-white' : 'text-[#858585] hover:text-[#cccccc]'
+                              }`}
+                            >
+                              <span>{tab.label}</span>
+                              {active && (
+                                <span
+                                  className="absolute bottom-0 left-0 right-0 h-[1.5px] rounded-full"
+                                  style={{ backgroundColor: theme.accentColor }}
+                                />
+                              )}
+                            </button>
+                          )
+                        })}
                       </div>
                     </div>
 
