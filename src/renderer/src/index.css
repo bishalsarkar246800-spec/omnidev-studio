@@ -51,6 +51,13 @@
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
 }
 
+/* Crisp 120fps VS Code "expand" cursor shrink/grow animation polish */
+.monaco-editor .cursors-layer .cursor {
+  border-radius: 1px;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
