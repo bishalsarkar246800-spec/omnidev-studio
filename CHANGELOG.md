@@ -2,6 +2,12 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.6.1] - 2026-12-24
+
+### Improved
+- **VS Code `expand` Blinking Cursor**: Switched default Monaco `cursorBlinking` to `'expand'` (authentic center shrink-and-grow animation) with GPU-accelerated `transform-origin: center` polish and configurable cursor blinking preference in `SettingsEditorTab`.
+- **Native Minimalist VS Code Chrome (Zero Pill Clutter)**: Replaced loud bordered Editor Tab actions with quiet monochrome ghost icons, upgraded the Right Panel header to flat underline VS Code tabs (`WEB AI | AGENT | PREVIEW`), and collapsed the Web AI header from 4 pill rows into a single crisp `32px` toolbar with a `Quick Actions` glass popover.
+
 ## [1.6.0] - 2026-12-23
 
 ### Added
