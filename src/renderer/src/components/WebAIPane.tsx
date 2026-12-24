@@ -9,7 +9,8 @@ import {
   Mic,
   MicOff,
   X,
-  Check
+  Check,
+  Wand2
 } from 'lucide-react'
 
 export interface WebAIProvider {
@@ -100,6 +101,7 @@ export const WebAIPane: React.FC<WebAIPaneProps> = ({
   const [battleMode, setBattleMode] = useState(false)
   const [battleProvider, setBattleProvider] = useState<string>('claude')
   const [showAddCustom, setShowAddCustom] = useState(false)
+  const [showQuickPrompts, setShowQuickPrompts] = useState(false)
   const [customName, setCustomName] = useState('')
   const [customUrl, setCustomUrl] = useState('')
   const [bridgeStatus, setBridgeStatus] = useState<string | null>(null)
@@ -238,61 +240,156 @@ export const WebAIPane: React.FC<WebAIPaneProps> = ({
   }
 
   return (
-    <div className="flex flex-col h-full w-full">
-      {/* 1. Keep-Alive Provider Strip + Custom URL + Battle Mode */}
-      <div className="flex items-center justify-between px-2 py-1.5 border-b border-white/[0.08] shrink-0 gap-1">
-        <div className="flex items-center space-x-0.5 overflow-x-auto no-scrollbar bg-black/25 p-0.5 rounded-[8px] border border-white/[0.08]">
+    <div
+      className="flex flex-col h-full w-full"
+      onClick={() => showQuickPrompts && setShowQuickPrompts(false)}
+    >
+      {/* Single Ultra-Clean Native 32px Toolbar (Zero Stacked Pill Clutter) */}
+      <div className="h-[32px] flex items-center justify-between px-2.5 border-b border-white/[0.08] bg-[#181818]/80 shrink-0 gap-2 select-none relative">
+        {/* Left: Clean Borderless Provider Switcher */}
+        <div className="flex items-center space-x-1 overflow-x-auto no-scrollbar min-w-0">
           {providers.map((p) => {
             const isActive = activeProvider === p.id
             return (
               <button
                 key={p.id}
                 onClick={() => selectProvider(p.id)}
-                className={`flex items-center space-x-1.5 px-2 py-1 text-[11px] rounded-[6px] transition-colors whitespace-nowrap ${
+                className={`px-2 py-0.5 text-[11.5px] rounded-[5px] transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-white/[0.12] text-white font-medium border border-white/[0.1]'
-                    : 'text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.05] border border-transparent'
+                    ? 'bg-white/[0.1] text-white font-medium'
+                    : 'text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.05]'
                 }`}
               >
-                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: p.dot }} />
-                <span>{p.name}</span>
+                {p.name}
               </button>
             )
           })}
           <button
             onClick={() => setShowAddCustom((v) => !v)}
             title="Add Custom AI Website (Perplexity, Grok, OpenWebUI...)"
-            className="p-1 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[6px] transition-colors shrink-0"
+            className="p-1 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[5px] transition-colors shrink-0"
           >
             <Plus className="w-3 h-3" />
           </button>
         </div>
 
+        {/* Right: Quiet Monochrome VS Code Ghost Action Icons */}
         <div className="flex items-center space-x-0.5 shrink-0">
+          {bridgeStatus && (
+            <span className="flex items-center space-x-1 text-[10.5px] text-[#4ec9b0] mr-1 truncate max-w-[110px]">
+              <Check className="w-3 h-3 shrink-0" />
+              <span className="truncate">{bridgeStatus}</span>
+            </span>
+          )}
+
+          {battleMode && (
+            <select
+              value={battleProvider}
+              onChange={(e) => {
+                const next = e.target.value
+                setBattleProvider(next)
+                setMountedIds((m) => (m.includes(next) ? m : [...m, next]))
+              }}
+              className="bg-white/[0.06] border border-white/[0.08] rounded-[5px] px-1.5 py-0.5 text-[10.5px] text-[#cccccc] outline-none mr-1"
+              title="Second AI for Battle Mode"
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id} className="bg-[#181818]">
+                  vs {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           <button
-            onClick={toggleBattleMode}
-            title="Multi-AI Battle Mode (Compare 2 Web AIs Side-by-Side)"
-            className={`p-1.5 rounded-[6px] transition-colors ${
-              battleMode
-                ? 'bg-[#0078d4]/25 text-[#4daafc]'
+            onClick={() => handleSendActiveFile()}
+            disabled={!activeFilePath}
+            title="Send Active File to Web AI"
+            className="p-1 text-[#858585] hover:text-white hover:bg-white/[0.08] disabled:opacity-35 rounded-[5px] transition-colors"
+          >
+            <Send className="w-3.5 h-3.5" strokeWidth={1.6} />
+          </button>
+          <button
+            onClick={handlePullLastCode}
+            title="Pull Latest Code Block into Diff Review"
+            className="p-1 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[5px] transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
+          </button>
+          <div className="relative">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                setShowQuickPrompts((v) => !v)
+              }}
+              disabled={!activeFilePath}
+              title="Quick Prompts (Explain, Find Bugs, Optimize, Tests, Refactor)"
+              className={`p-1 rounded-[5px] disabled:opacity-35 transition-colors ${
+                showQuickPrompts
+                  ? 'text-white bg-white/[0.12]'
+                  : 'text-[#858585] hover:text-white hover:bg-white/[0.08]'
+              }`}
+            >
+              <Wand2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+            </button>
+            {showQuickPrompts && (
+              <div
+                className="absolute right-0 top-7 z-40 w-44 glass-popover p-1 text-[11.5px] text-[#cccccc] space-y-0.5"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-[#858585] font-semibold">
+                  Quick Actions
+                </div>
+                {PROMPT_CHIPS.map((chip) => (
+                  <button
+                    key={chip.label}
+                    onClick={() => {
+                      setShowQuickPrompts(false)
+                      handleSendActiveFile(chip.prefix)
+                    }}
+                    className="w-full text-left px-2 py-1 rounded-[5px] hover:bg-[#0078d4] hover:text-white transition-colors"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            onClick={handleToggleVoice}
+            title="Voice-to-Prompt (Hindi / English)"
+            className={`p-1 rounded-[5px] transition-colors ${
+              isListening
+                ? 'text-red-400 bg-red-500/20 animate-pulse'
                 : 'text-[#858585] hover:text-white hover:bg-white/[0.08]'
             }`}
           >
-            <Columns2 className="w-3.5 h-3.5" />
+            {isListening ? <MicOff className="w-3.5 h-3.5" strokeWidth={1.6} /> : <Mic className="w-3.5 h-3.5" strokeWidth={1.6} />}
+          </button>
+          <button
+            onClick={toggleBattleMode}
+            title="Split Compare 2 Web AIs Side-by-Side"
+            className={`p-1 rounded-[5px] transition-colors ${
+              battleMode
+                ? 'text-white bg-white/[0.12]'
+                : 'text-[#858585] hover:text-white hover:bg-white/[0.08]'
+            }`}
+          >
+            <Columns2 className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
           <button
             onClick={handleReload}
             title="Reload Active Web AI"
-            className="p-1.5 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[6px] transition-colors"
+            className="p-1 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[5px] transition-colors"
           >
-            <RotateCw className="w-3.5 h-3.5" />
+            <RotateCw className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
           <button
             onClick={handleOpenExternal}
             title="Open in Browser"
-            className="p-1.5 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[6px] transition-colors"
+            className="p-1 text-[#858585] hover:text-white hover:bg-white/[0.08] rounded-[5px] transition-colors"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
         </div>
       </div>
@@ -301,7 +398,7 @@ export const WebAIPane: React.FC<WebAIPaneProps> = ({
       {showAddCustom && (
         <form
           onSubmit={handleAddCustomProvider}
-          className="px-2 py-1.5 border-b border-white/[0.08] bg-[#1e1e1e] flex items-center gap-1.5 shrink-0"
+          className="px-2.5 py-1.5 border-b border-white/[0.08] bg-[#1e1e1e] flex items-center gap-1.5 shrink-0"
         >
           <input
             type="text"
@@ -332,82 +429,6 @@ export const WebAIPane: React.FC<WebAIPaneProps> = ({
           </button>
         </form>
       )}
-
-      {/* 2. 2-Way Editor Bridge Toolbar + Prompt Chips + Voice Mic */}
-      <div className="px-2 py-1.5 border-b border-white/[0.08] bg-black/20 flex flex-col gap-1.5 shrink-0 select-none">
-        <div className="flex items-center justify-between gap-1">
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => handleSendActiveFile()}
-              disabled={!activeFilePath}
-              className="flex items-center space-x-1 px-2 py-1 rounded-[6px] bg-[#0078d4] hover:bg-[#026ec1] disabled:opacity-40 text-white text-[11px] font-medium transition-colors"
-              title="Inject active editor file directly into Web AI chat box"
-            >
-              <Send className="w-3 h-3" />
-              <span>Send File</span>
-            </button>
-            <button
-              onClick={handlePullLastCode}
-              className="flex items-center space-x-1 px-2 py-1 rounded-[6px] bg-white/[0.08] hover:bg-white/[0.14] text-[#cccccc] hover:text-white text-[11px] font-medium transition-colors"
-              title="Extract latest code block from Web AI into Monaco Diff Review"
-            >
-              <Download className="w-3 h-3 text-[#4ec9b0]" />
-              <span>Pull Code</span>
-            </button>
-            <button
-              onClick={handleToggleVoice}
-              title="Voice-to-Prompt (Speak Hindi/English)"
-              className={`p-1 rounded-[6px] transition-colors ${
-                isListening
-                  ? 'bg-red-500/25 text-red-400 animate-pulse'
-                  : 'bg-white/[0.06] text-[#858585] hover:text-white hover:bg-white/[0.12]'
-              }`}
-            >
-              {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-
-          {battleMode && (
-            <select
-              value={battleProvider}
-              onChange={(e) => {
-                const next = e.target.value
-                setBattleProvider(next)
-                setMountedIds((m) => (m.includes(next) ? m : [...m, next]))
-              }}
-              className="bg-[#242424] border border-white/[0.1] rounded-[6px] px-1.5 py-0.5 text-[10.5px] text-[#cccccc] outline-none"
-              title="Second AI for Battle Mode"
-            >
-              {providers.map((p) => (
-                <option key={p.id} value={p.id} className="bg-[#181818]">
-                  vs {p.name}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {bridgeStatus && (
-            <span className="flex items-center space-x-1 text-[10.5px] text-[#4ec9b0] truncate">
-              <Check className="w-3 h-3 shrink-0" />
-              <span className="truncate">{bridgeStatus}</span>
-            </span>
-          )}
-        </div>
-
-        {/* 1-Click Prompt Chips */}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-          {PROMPT_CHIPS.map((chip) => (
-            <button
-              key={chip.label}
-              onClick={() => handleSendActiveFile(chip.prefix)}
-              disabled={!activeFilePath}
-              className="px-2 py-0.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-[10.5px] text-[#cccccc] hover:text-white disabled:opacity-40 whitespace-nowrap transition-colors"
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {/* 3. Keep-Alive Webview Container (Single or Side-by-Side Battle Mode) */}
       <div className={`flex-1 w-full h-full bg-[#0b0d13] relative ${battleMode ? 'flex flex-row' : ''}`}>
