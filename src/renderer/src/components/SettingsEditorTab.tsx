@@ -9,6 +9,7 @@ export interface EditorPreferences {
   autoSave: boolean
   lineNumbers: 'on' | 'relative' | 'off'
   cursorStyle: 'line' | 'block' | 'underline'
+  cursorBlinking: 'expand' | 'smooth' | 'phase' | 'blink' | 'solid'
 }
 
 export const DEFAULT_EDITOR_PREFS: EditorPreferences = {
@@ -18,7 +19,8 @@ export const DEFAULT_EDITOR_PREFS: EditorPreferences = {
   minimap: true,
   autoSave: false,
   lineNumbers: 'on',
-  cursorStyle: 'line'
+  cursorStyle: 'line',
+  cursorBlinking: 'expand'
 }
 
 export const SettingsEditorTab: React.FC<{
