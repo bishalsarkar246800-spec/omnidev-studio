@@ -165,38 +165,73 @@ html[data-platform="darwin"] .mac-dim-on-blur {
 }
 
 /* ============================================================
-   Apple Liquid Glass (macOS Tahoe / Apple TV / VisionOS style)
-   Refractive specular glass capsules + spring sliding indicators
+   Apple Liquid Glass (macOS 26/27 Tahoe / Prime Video / Apple TV)
+   True Fresnel rim refraction + concentric droplet morphing
    ============================================================ */
 .liquid-glass-track {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.055) 0%,
-    rgba(0, 0, 0, 0.24) 100%
+    rgba(255, 255, 255, 0.085) 0%,
+    rgba(28, 28, 32, 0.42) 55%,
+    rgba(14, 14, 18, 0.52) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.42),
-    0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.16),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.35),
+    0 6px 22px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(34px) saturate(210%);
+  -webkit-backdrop-filter: blur(34px) saturate(210%);
 }
 
 .liquid-glass-pill {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.11) 52%,
-    rgba(255, 255, 255, 0.15) 100%
-  );
-  backdrop-filter: blur(26px) saturate(210%);
-  -webkit-backdrop-filter: blur(26px) saturate(210%);
+  background:
+    radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.09) 62%, rgba(255, 255, 255, 0.16) 100%);
+  backdrop-filter: blur(28px) saturate(220%) brightness(1.12);
+  -webkit-backdrop-filter: blur(28px) saturate(220%) brightness(1.12);
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.38),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.08),
-    0 0 0 0.5px rgba(255, 255, 255, 0.18),
-    0 4px 14px rgba(0, 0, 0, 0.38);
+    inset 0 1px 1px rgba(255, 255, 255, 0.52),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.14),
+    inset 1px 0 0.5px rgba(255, 255, 255, 0.18),
+    inset -1px 0 0.5px rgba(255, 255, 255, 0.18),
+    0 0 0 0.5px rgba(255, 255, 255, 0.24),
+    0 4px 16px rgba(0, 0, 0, 0.38);
   will-change: transform, width;
+}
+
+.liquid-glass-pill-morphing {
+  box-shadow:
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.68),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.2),
+    0 0 0 0.5px rgba(255, 255, 255, 0.35),
+    0 6px 22px rgba(10, 132, 255, 0.18),
+    0 4px 16px rgba(0, 0, 0, 0.42);
+}
+
+/* Detached Circular Liquid Glass Search Orb (Prime Video / Apple TV style) */
+.liquid-glass-orb {
+  background:
+    radial-gradient(110% 110% at 35% 15%, rgba(255, 255, 255, 0.22) 0%, rgba(30, 30, 34, 0.48) 70%, rgba(16, 16, 20, 0.58) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+    0 6px 20px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(34px) saturate(210%);
+  -webkit-backdrop-filter: blur(34px) saturate(210%);
+  transition: all 220ms cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.liquid-glass-orb:hover {
+  transform: scale(1.06);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.5),
+    0 8px 24px rgba(0, 0, 0, 0.44);
+}
+
+.liquid-glass-orb:active {
+  transform: scale(0.95);
 }
 
 /* Floating Liquid Glass Toolbar Group (Control Center / Safari style) */

@@ -70,7 +70,7 @@ function createWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
-    ...(isMac ? { trafficLightPosition: { x: 14, y: 12 } } : {}),
+    ...(isMac ? { trafficLightPosition: { x: 15, y: 15 } } : {}),
     backgroundColor: isMac ? '#00000000' : '#181818',
     ...(isMac
       ? {

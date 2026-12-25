@@ -19,9 +19,10 @@ interface LiquidGlassTabsProps<T extends string = string> {
 }
 
 /**
- * Apple macOS Liquid Glass Sliding Pill Tab Bar.
- * Measures the active tab's exact DOM geometry and glides a frosted specular
- * glass capsule smoothly left-to-right with spring-physics easing.
+ * Apple macOS Tahoe / Prime Video Floating Liquid Glass Pill Bar.
+ * Uses exact padding-box coordinates (offsetLeft / offsetWidth) so left and right
+ * capsule corners stay 100% mathematically concentric with zero border clipping,
+ * paired with spring-physics liquid stretch morphing during tab travel.
  */
 export function LiquidGlassTabs<T extends string = string>({
   items,
@@ -33,32 +34,44 @@ export function LiquidGlassTabs<T extends string = string>({
 }: LiquidGlassTabsProps<T>): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
-  const [pill, setPill] = useState<{ left: number; width: number; ready: boolean }>({
+  const prevIdRef = useRef<string>(activeId)
+  const morphTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [isMorphing, setIsMorphing] = useState(false)
+  const [pill, setPill] = useState<{ left: number; width: number; top: number; height: number; ready: boolean }>({
     left: 0,
     width: 0,
+    top: 0,
+    height: 0,
     ready: false
   })
 
   const measure = () => {
-    const container = containerRef.current
     const activeEl = itemRefs.current.get(activeId)
-    if (!container || !activeEl) return
-    const containerRect = container.getBoundingClientRect()
-    const activeRect = activeEl.getBoundingClientRect()
+    if (!activeEl) return
     setPill({
-      left: activeRect.left - containerRect.left,
-      width: activeRect.width,
+      left: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+      top: activeEl.offsetTop,
+      height: activeEl.offsetHeight,
       ready: true
     })
   }
 
   useLayoutEffect(() => {
+    if (prevIdRef.current !== activeId) {
+      prevIdRef.current = activeId
+      setIsMorphing(true)
+      if (morphTimerRef.current) clearTimeout(morphTimerRef.current)
+      morphTimerRef.current = setTimeout(() => setIsMorphing(false), 260)
+    }
     measure()
     const container = containerRef.current
     if (!container || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => measure())
     ro.observe(container)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+    }
   }, [activeId, items.length])
 
   const sizeClasses =
@@ -72,20 +85,25 @@ export function LiquidGlassTabs<T extends string = string>({
     <div
       ref={containerRef}
       role="tablist"
-      className={`liquid-glass-track relative inline-flex items-center p-[3px] rounded-full select-none ${
+      className={`liquid-glass-track relative inline-flex items-center p-[4px] rounded-full select-none ${
         fullWidth ? 'w-full' : ''
       } ${className}`}
     >
-      {/* Spring-Sliding Liquid Glass Capsule Indicator */}
+      {/* Concentric Spring-Sliding Liquid Glass Droplet Pill */}
       <div
         aria-hidden="true"
-        className="liquid-glass-pill pointer-events-none absolute top-[3px] bottom-[3px] rounded-full"
+        className={`liquid-glass-pill pointer-events-none absolute rounded-full ${
+          isMorphing ? 'liquid-glass-pill-morphing' : ''
+        }`}
         style={{
-          transform: `translate3d(${pill.left}px, 0, 0)`,
+          top: `${pill.top}px`,
+          left: 0,
+          height: `${pill.height}px`,
           width: `${pill.width}px`,
+          transform: `translate3d(${pill.left}px, 0, 0) ${isMorphing ? 'scaleX(1.045) scaleY(0.965)' : 'scale(1)'}`,
           opacity: pill.ready && pill.width > 0 ? 1 : 0,
           transition: pill.ready
-            ? 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease'
+            ? 'transform 420ms cubic-bezier(0.22, 1.15, 0.36, 1), width 380ms cubic-bezier(0.22, 1.12, 0.36, 1), opacity 150ms ease, box-shadow 220ms ease'
             : 'none'
         }}
       />
@@ -107,8 +125,8 @@ export function LiquidGlassTabs<T extends string = string>({
               fullWidth ? 'flex-1 min-w-0' : 'shrink-0'
             } ${
               isActive
-                ? 'text-white'
-                : 'text-[#aeaeb2] hover:text-white/90'
+                ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+                : 'text-[#b4b4ba] hover:text-white/95'
             }`}
           >
             {item.icon && <span className="shrink-0 flex items-center">{item.icon}</span>}
@@ -117,9 +135,9 @@ export function LiquidGlassTabs<T extends string = string>({
               <span
                 className={`px-1.5 py-0 rounded-full text-[9.5px] font-mono leading-[15px] ${
                   item.badgeVariant === 'error'
-                    ? 'bg-red-500/30 text-red-200'
+                    ? 'bg-red-500/35 text-red-100'
                     : isActive
-                    ? 'bg-white/20 text-white'
+                    ? 'bg-white/25 text-white'
                     : 'bg-white/[0.1] text-zinc-300'
                 }`}
               >

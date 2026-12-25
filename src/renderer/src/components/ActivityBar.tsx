@@ -83,21 +83,18 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   const activeAccent = isMac && isGlassTheme ? '#0A84FF' : theme.accentColor
 
   useLayoutEffect(() => {
-    const container = navContainerRef.current
     const activeBtn = showLeftSidebar ? navItemRefs.current.get(activeActivity) : undefined
-    if (!isMac || !container || !activeBtn) {
+    if (!isMac || !activeBtn) {
       setGlassIndicator((prev) => ({ ...prev, visible: false }))
       return
     }
-    const cRect = container.getBoundingClientRect()
-    const bRect = activeBtn.getBoundingClientRect()
     const padX = isTop ? 3 : 5
     const padY = isTop ? 1 : 5
     setGlassIndicator({
-      x: bRect.left - cRect.left + padX,
-      y: bRect.top - cRect.top + padY,
-      w: bRect.width - padX * 2,
-      h: bRect.height - padY * 2,
+      x: activeBtn.offsetLeft + padX,
+      y: activeBtn.offsetTop + padY,
+      w: activeBtn.offsetWidth - padX * 2,
+      h: activeBtn.offsetHeight - padY * 2,
       visible: true
     })
   }, [activeActivity, showLeftSidebar, location, isMac, isTop])

@@ -286,6 +286,7 @@ export default function App() {
     return localStorage.getItem('omnidev_sandbox_enabled') === 'true'
   })
   const [liveServerActive, setLiveServerActive] = useState(false)
+  const [macTopNav, setMacTopNav] = useState<'code' | 'git' | 'ai' | 'preview' | 'terminal'>('code')
   const isMac =
     (window.electronAPI?.platform ||
       (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
@@ -1173,19 +1174,36 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* 1. PLATFORM-TAILORED TITLE BAR (macOS 40px Apple Liquid Glass Toolbar | Windows 35px Fluent Bar) */}
+      {/* 1. PLATFORM-TAILORED TITLE BAR (macOS 46px Prime/Tahoe Liquid Glass Floating Pill Bar | Windows 35px Fluent Bar) */}
       <div
         className={`${isGlassTheme ? 'glass-chrome' : ''} ${
-          isMac ? 'h-[40px] px-3.5 mac-dim-on-blur' : 'h-[35px] px-3'
+          isMac ? 'h-[46px] px-3.5 mac-dim-on-blur' : 'h-[35px] px-3'
         } border-b flex items-center justify-between select-none shrink-0 app-drag`}
         style={{
           backgroundColor: isGlassTheme ? undefined : theme.titleBarBg,
           borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
         }}
       >
-        {/* Left: macOS Traffic-Light Clearance vs Windows App Brand */}
+        {/* Left: macOS Traffic-Light Clearance + Back/Forward Glass Capsule vs Windows App Brand */}
         {isMac ? (
-          <div className="flex items-center space-x-2 app-no-drag ml-[70px] w-24 shrink-0" />
+          <div className="flex items-center space-x-1 app-no-drag ml-[72px] shrink-0">
+            <div className="liquid-glass-group flex items-center px-1 py-0.5 rounded-full">
+              <button
+                onClick={() => handleNavigateTabs(-1)}
+                className="p-1 rounded-full text-[#aeaeb2] hover:text-white hover:bg-white/[0.1] transition-colors"
+                title="Go Back"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.7} />
+              </button>
+              <button
+                onClick={() => handleNavigateTabs(1)}
+                className="p-1 rounded-full text-[#aeaeb2] hover:text-white hover:bg-white/[0.1] transition-colors"
+                title="Go Forward"
+              >
+                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.7} />
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="flex items-center space-x-2 app-no-drag w-32 shrink-0 text-[12px] font-medium text-zinc-300">
             <Code2 className="w-3.5 h-3.5 text-[#0078d4]" />
@@ -1193,56 +1211,89 @@ export default function App() {
           </div>
         )}
 
-        {/* Center: Navigation Arrows + Apple Spotlight Pill (macOS) / Command Center (Windows) */}
-        <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
-          <button
-            onClick={() => handleNavigateTabs(-1)}
-            className={`p-1 ${isMac ? 'rounded-[7px]' : 'rounded-[5px]'} text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0`}
-            title="Go Back"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.7} />
-          </button>
-          <button
-            onClick={() => handleNavigateTabs(1)}
-            className={`p-1 ${isMac ? 'rounded-[7px]' : 'rounded-[5px]'} text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0`}
-            title="Go Forward"
-          >
-            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.7} />
-          </button>
-          <button
-            onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-            className={
-              isMac
-                ? 'mac-spotlight-pill flex-1 h-[26px] flex items-center justify-between px-3 rounded-[9px] text-[12px] text-[#e5e5e7] group'
-                : 'flex-1 h-[25px] flex items-center justify-between px-3 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group'
-            }
-            title="Search files or run commands (⌘P)"
-          >
-            <div className="flex items-center space-x-2 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[#8e8e93] group-hover:text-white shrink-0" />
-              <span className="truncate font-normal tracking-[-0.005em]">
-                {projectPath ? projectPath.split('/').pop() : isMac ? 'Search Workspace' : 'Search'}
-              </span>
-            </div>
-            <span className={isMac ? 'mac-kbd font-mono shrink-0' : 'text-[10px] font-mono text-[#858585] shrink-0'}>
-              {isMac ? '⌘P' : 'Ctrl+P'}
-            </span>
-          </button>
-          <button
-            onClick={() => {
-              setShowRightPane(true)
-              setRightTab('chat')
-            }}
-            className={
-              isMac
-                ? 'mac-spotlight-pill h-[26px] px-2.5 rounded-[8px] text-[#aeaeb2] hover:text-white shrink-0 flex items-center'
-                : 'h-[25px] px-2 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center'
-            }
-            title="Open AI Agent Chat"
-          >
-            <Code2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {/* Center: Prime Video / macOS 27 Floating Liquid Glass Navigation Bar + Detached Circular Search Orb */}
+        {isMac ? (
+          <div className="app-no-drag flex items-center space-x-2.5 mx-2">
+            <LiquidGlassTabs
+              size="md"
+              activeId={macTopNav}
+              onSelect={(id) => {
+                setMacTopNav(id)
+                if (id === 'code') {
+                  setActiveActivity('files')
+                  setShowLeftSidebar(true)
+                } else if (id === 'git') {
+                  setActiveActivity('git')
+                  setShowLeftSidebar(true)
+                } else if (id === 'ai') {
+                  setShowRightPane(true)
+                  setRightTab('chat')
+                } else if (id === 'preview') {
+                  setShowRightPane(true)
+                  setRightTab('preview')
+                } else if (id === 'terminal') {
+                  setShowTerminal(true)
+                  setActiveBottomTab('terminal')
+                }
+              }}
+              items={[
+                { id: 'code', label: 'Code', icon: <Code2 className="w-3.5 h-3.5" /> },
+                { id: 'git', label: 'Git', icon: <GitBranch className="w-3.5 h-3.5" />, badge: gitStatus.modified },
+                { id: 'ai', label: 'AI', icon: <Layers className="w-3.5 h-3.5" /> },
+                { id: 'preview', label: 'Preview', icon: <Eye className="w-3.5 h-3.5" /> },
+                { id: 'terminal', label: 'Terminal', icon: <TerminalIcon className="w-3.5 h-3.5" /> }
+              ]}
+            />
+            {/* Detached Floating Circular Liquid Glass Search Orb (Prime Video / Apple TV style) */}
+            <button
+              onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
+              className="liquid-glass-orb w-[34px] h-[34px] rounded-full flex items-center justify-center text-[#e5e5e7] hover:text-white shrink-0"
+              title="Search Workspace & Commands (⌘P)"
+            >
+              <Search className="w-[15px] h-[15px]" strokeWidth={2} />
+            </button>
+          </div>
+        ) : (
+          <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
+            <button
+              onClick={() => handleNavigateTabs(-1)}
+              className="p-1 rounded-[5px] text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
+              title="Go Back"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.7} />
+            </button>
+            <button
+              onClick={() => handleNavigateTabs(1)}
+              className="p-1 rounded-[5px] text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
+              title="Go Forward"
+            >
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.7} />
+            </button>
+            <button
+              onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
+              className="flex-1 h-[25px] flex items-center justify-between px-3 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
+              title="Search files or run commands (Ctrl+P)"
+            >
+              <div className="flex items-center space-x-2 min-w-0">
+                <Search className="w-3.5 h-3.5 text-[#8e8e93] group-hover:text-white shrink-0" />
+                <span className="truncate font-normal tracking-[-0.005em]">
+                  {projectPath ? projectPath.split('/').pop() : 'Search'}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-[#858585] shrink-0">Ctrl+P</span>
+            </button>
+            <button
+              onClick={() => {
+                setShowRightPane(true)
+                setRightTab('chat')
+              }}
+              className="h-[25px] px-2 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center"
+              title="Open AI Agent Chat"
+            >
+              <Code2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Right: Update Pill + Layout Controls (+ Native Windows Window Buttons on win32) */}
         <div className="flex items-center space-x-1 app-no-drag shrink-0">
