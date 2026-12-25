@@ -32,10 +32,15 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
   const [consoleErrors, setConsoleErrors] = useState<string[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
   const webviewRef = useRef<any>(null)
+  const domReadyRef = useRef(false)
 
   useEffect(() => {
     const wv = webviewRef.current
     if (!wv) return
+    domReadyRef.current = false
+    const onDomReady = () => {
+      domReadyRef.current = true
+    }
     const onConsole = (ev: any) => {
       if (ev.level >= 2 && ev.message) {
         setConsoleErrors((prev) => [...prev.slice(-9), String(ev.message)])
@@ -50,10 +55,13 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
     const onSuccess = () => {
       setLoadFailed(false)
     }
+    wv.addEventListener?.('dom-ready', onDomReady)
     wv.addEventListener?.('console-message', onConsole)
     wv.addEventListener?.('did-fail-load', onFail)
     wv.addEventListener?.('did-finish-load', onSuccess)
     return () => {
+      domReadyRef.current = false
+      wv.removeEventListener?.('dom-ready', onDomReady)
       wv.removeEventListener?.('console-message', onConsole)
       wv.removeEventListener?.('did-fail-load', onFail)
       wv.removeEventListener?.('did-finish-load', onSuccess)
@@ -69,9 +77,13 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
   }, [detectedUrl])
 
   useEffect(() => {
-    if (reloadNonce > 0) {
+    if (reloadNonce > 0 && domReadyRef.current) {
       setLoadFailed(false)
-      webviewRef.current?.reload()
+      try {
+        webviewRef.current?.reload()
+      } catch {
+        // ignore if guest not yet attached
+      }
     }
   }, [reloadNonce])
 
@@ -86,15 +98,30 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
   }
 
   const handleReload = () => {
-    webviewRef.current?.reload()
+    if (!domReadyRef.current) return
+    try {
+      webviewRef.current?.reload()
+    } catch {
+      // ignore if guest not ready
+    }
   }
 
   const handleBack = () => {
-    webviewRef.current?.goBack()
+    if (!domReadyRef.current) return
+    try {
+      webviewRef.current?.goBack()
+    } catch {
+      // ignore if guest not ready
+    }
   }
 
   const handleForward = () => {
-    webviewRef.current?.goForward()
+    if (!domReadyRef.current) return
+    try {
+      webviewRef.current?.goForward()
+    } catch {
+      // ignore if guest not ready
+    }
   }
 
   const handleOpenExternal = () => {
@@ -102,10 +129,15 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
   }
 
   const handleToggleDevTools = () => {
-    if (webviewRef.current?.isDevToolsOpened()) {
-      webviewRef.current?.closeDevTools()
-    } else {
-      webviewRef.current?.openDevTools()
+    if (!domReadyRef.current) return
+    try {
+      if (webviewRef.current?.isDevToolsOpened()) {
+        webviewRef.current?.closeDevTools()
+      } else {
+        webviewRef.current?.openDevTools()
+      }
+    } catch {
+      // ignore if guest not ready
     }
   }
 

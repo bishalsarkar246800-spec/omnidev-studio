@@ -2466,7 +2466,6 @@ export default function App() {
                               setDetectedUrl(res.url)
                               setShowRightPane(true)
                               setRightTab('preview')
-                              setLivePreviewReloadNonce((n) => n + 1)
                             } else {
                               pushNotification('warning', 'Live Server Failed', res.error || 'Could not start server.')
                             }
@@ -2589,7 +2588,6 @@ export default function App() {
               setDetectedUrl(res.url)
               setShowRightPane(true)
               setRightTab('preview')
-              setLivePreviewReloadNonce((n) => n + 1)
               pushNotification('success', 'Live Server Started', `Serving at ${res.url}`)
             } else {
               pushNotification('warning', 'Live Server Failed', res.error || 'Could not start Live Server.')
