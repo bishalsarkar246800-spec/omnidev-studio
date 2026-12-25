@@ -70,7 +70,7 @@ function createWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
-    ...(isMac ? { trafficLightPosition: { x: 15, y: 15 } } : {}),
+    ...(isMac ? { trafficLightPosition: { x: 14, y: 12 } } : {}),
     backgroundColor: isMac ? '#00000000' : '#181818',
     ...(isMac
       ? {
@@ -100,6 +100,18 @@ function createWindow(): BrowserWindow {
   win.on('blur', () => {
     if (!win.isDestroyed()) {
       win.webContents.send('window:focusChange', false)
+    }
+  })
+
+  win.on('enter-full-screen', () => {
+    if (!win.isDestroyed()) {
+      win.webContents.send('window:fullScreenChange', true)
+    }
+  })
+
+  win.on('leave-full-screen', () => {
+    if (!win.isDestroyed()) {
+      win.webContents.send('window:fullScreenChange', false)
     }
   })
 

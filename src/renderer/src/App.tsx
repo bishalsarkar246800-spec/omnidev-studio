@@ -286,7 +286,7 @@ export default function App() {
     return localStorage.getItem('omnidev_sandbox_enabled') === 'true'
   })
   const [liveServerActive, setLiveServerActive] = useState(false)
-  const [macTopNav, setMacTopNav] = useState<'code' | 'git' | 'ai' | 'preview' | 'terminal'>('code')
+  const [isFullScreen, setIsFullScreen] = useState(false)
   const isMac =
     (window.electronAPI?.platform ||
       (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
@@ -294,11 +294,15 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.platform = isMac ? 'darwin' : 'win32'
-    const unsub = window.electronAPI?.onWindowFocusChange?.((focused) => {
+    const unsubFocus = window.electronAPI?.onWindowFocusChange?.((focused) => {
       document.documentElement.classList.toggle('window-blurred', !focused)
     })
+    const unsubFull = window.electronAPI?.onFullScreenChange?.((full) => {
+      setIsFullScreen(full)
+    })
     return () => {
-      unsub?.()
+      unsubFocus?.()
+      unsubFull?.()
     }
   }, [isMac])
 
@@ -1174,137 +1178,65 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* 1. BALANCED APPLE LIQUID GLASS TOP BAR (macOS 44px) | VS CODE FLUENT BAR (Windows 35px) */}
+      {/* 1. CLEAN UNIFIED APPLE TOOLBAR (38px macOS, Full-Screen Aware | 35px Windows) */}
       <div
         className={`${isGlassTheme ? 'glass-chrome' : ''} ${
-          isMac ? 'h-[44px] px-3.5' : 'h-[35px] px-3'
+          isMac ? 'h-[38px] px-3' : 'h-[35px] px-3'
         } border-b flex items-center justify-between gap-3 select-none shrink-0 app-drag`}
         style={{
           backgroundColor: isGlassTheme ? undefined : theme.titleBarBg,
           borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
         }}
       >
-        {/* Left: macOS Traffic Lights Clearance + Matched 32px Back/Forward Glass Capsule */}
-        {isMac ? (
-          <div className="flex items-center space-x-2 app-no-drag ml-[72px] shrink-0">
-            <div className="liquid-glass-group h-[32px] flex items-center px-1 rounded-full space-x-0.5">
-              <button
-                onClick={() => handleNavigateTabs(-1)}
-                className="w-[26px] h-[24px] flex items-center justify-center rounded-full text-[#b4b4ba] hover:text-white hover:bg-white/[0.12] transition-colors"
-                title="Go Back"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.8} />
-              </button>
-              <button
-                onClick={() => handleNavigateTabs(1)}
-                className="w-[26px] h-[24px] flex items-center justify-center rounded-full text-[#b4b4ba] hover:text-white hover:bg-white/[0.12] transition-colors"
-                title="Go Forward"
-              >
-                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.8} />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center space-x-2 app-no-drag w-32 shrink-0 text-[12px] font-medium text-zinc-300">
-            <Code2 className="w-3.5 h-3.5 text-[#0078d4]" />
-            <span className="truncate">OmniDev</span>
-          </div>
-        )}
+        {/* Left: Smart Traffic-Light Clearance (auto-collapses in Full Screen) + Clean Navigation & Title */}
+        <div
+          className={`flex items-center space-x-1.5 app-no-drag shrink-0 transition-all duration-200 ${
+            isMac ? (isFullScreen ? 'ml-1' : 'ml-[70px]') : 'ml-0'
+          }`}
+        >
+          <button
+            onClick={() => handleNavigateTabs(-1)}
+            className="w-7 h-7 flex items-center justify-center rounded-[7px] text-[#98989f] hover:text-white hover:bg-white/[0.08] transition-colors"
+            title="Go Back"
+          >
+            <ArrowLeft className="w-[15px] h-[15px]" strokeWidth={1.75} />
+          </button>
+          <button
+            onClick={() => handleNavigateTabs(1)}
+            className="w-7 h-7 flex items-center justify-center rounded-[7px] text-[#98989f] hover:text-white hover:bg-white/[0.08] transition-colors"
+            title="Go Forward"
+          >
+            <ArrowRight className="w-[15px] h-[15px]" strokeWidth={1.75} />
+          </button>
+          <span className="hidden sm:inline-block pl-1 text-[12.5px] font-medium text-[#d1d1d6] tracking-[-0.01em] truncate max-w-[160px]">
+            {projectPath ? projectPath.split('/').pop() : 'OmniDev Studio'}
+          </span>
+        </div>
 
-        {/* Center: Full Balanced Apple Liquid Glass Navigation Bar + Wide Glass Search Bar */}
-        {isMac ? (
-          <div className="app-no-drag flex-1 max-w-[780px] flex items-center justify-center gap-2.5 min-w-0">
-            <LiquidGlassTabs
-              size="sm"
-              activeId={macTopNav}
-              onSelect={(id) => {
-                setMacTopNav(id)
-                if (id === 'code') {
-                  setActiveActivity('files')
-                  setShowLeftSidebar(true)
-                } else if (id === 'git') {
-                  setActiveActivity('git')
-                  setShowLeftSidebar(true)
-                } else if (id === 'ai') {
-                  setShowRightPane(true)
-                  setRightTab('chat')
-                } else if (id === 'preview') {
-                  setShowRightPane(true)
-                  setRightTab('preview')
-                } else if (id === 'terminal') {
-                  setShowTerminal(true)
-                  setActiveBottomTab('terminal')
-                }
-              }}
-              items={[
-                { id: 'code', label: 'Code', icon: <Code2 className="w-3.5 h-3.5" /> },
-                { id: 'git', label: 'Git', icon: <GitBranch className="w-3.5 h-3.5" />, badge: gitStatus.modified },
-                { id: 'ai', label: 'AI', icon: <Layers className="w-3.5 h-3.5" /> },
-                { id: 'preview', label: 'Preview', icon: <Eye className="w-3.5 h-3.5" /> },
-                { id: 'terminal', label: 'Terminal', icon: <TerminalIcon className="w-3.5 h-3.5" /> }
-              ]}
-            />
-
-            {/* Full Proportional Liquid Glass Search Pill */}
-            <button
-              onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-              className="liquid-glass-group flex-1 min-w-[160px] max-w-[280px] h-[34px] px-3.5 rounded-full flex items-center justify-between text-[12px] text-[#d1d1d6] hover:text-white hover:border-white/25 transition-all group"
-              title="Search Workspace & Commands (⌘P)"
-            >
-              <span className="flex items-center space-x-2 min-w-0">
-                <Search className="w-3.5 h-3.5 text-[#98989f] group-hover:text-white shrink-0" strokeWidth={1.9} />
-                <span className="truncate">
-                  {projectPath ? projectPath.split('/').pop() : 'Search files...'}
-                </span>
+        {/* Center: Single Sleek Unified Liquid Glass Spotlight Search Pill */}
+        <div className="app-no-drag flex-1 flex justify-center min-w-0">
+          <button
+            onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
+            className={`${
+              isMac
+                ? 'liquid-glass-group h-[28px] rounded-full px-3.5'
+                : 'h-[25px] rounded-[6px] px-3 bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1]'
+            } w-full max-w-[460px] flex items-center justify-between text-[12px] text-[#d1d1d6] hover:text-white hover:border-white/25 transition-all group`}
+            title={isMac ? 'Search files or run commands (⌘P)' : 'Search files or run commands (Ctrl+P)'}
+          >
+            <span className="flex items-center space-x-2 min-w-0">
+              <Search className="w-3.5 h-3.5 text-[#8e8e93] group-hover:text-white shrink-0" strokeWidth={1.85} />
+              <span className="truncate text-[#aeaeb2] group-hover:text-white">
+                {projectPath ? `Search in ${projectPath.split('/').pop()}...` : 'Search files or commands...'}
               </span>
-              <span className="text-[10px] font-mono text-[#8e8e93] bg-white/[0.08] px-1.5 py-0.5 rounded-md shrink-0">
-                ⌘P
-              </span>
-            </button>
-          </div>
-        ) : (
-          <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
-            <button
-              onClick={() => handleNavigateTabs(-1)}
-              className="p-1 rounded-[5px] text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
-              title="Go Back"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.7} />
-            </button>
-            <button
-              onClick={() => handleNavigateTabs(1)}
-              className="p-1 rounded-[5px] text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
-              title="Go Forward"
-            >
-              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.7} />
-            </button>
-            <button
-              onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-              className="flex-1 h-[25px] flex items-center justify-between px-3 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
-              title="Search files or run commands (Ctrl+P)"
-            >
-              <div className="flex items-center space-x-2 min-w-0">
-                <Search className="w-3.5 h-3.5 text-[#8e8e93] group-hover:text-white shrink-0" />
-                <span className="truncate font-normal tracking-[-0.005em]">
-                  {projectPath ? projectPath.split('/').pop() : 'Search'}
-                </span>
-              </div>
-              <span className="text-[10px] font-mono text-[#858585] shrink-0">Ctrl+P</span>
-            </button>
-            <button
-              onClick={() => {
-                setShowRightPane(true)
-                setRightTab('chat')
-              }}
-              className="h-[25px] px-2 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center"
-              title="Open AI Agent Chat"
-            >
-              <Code2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+            </span>
+            <span className="text-[10px] font-mono text-[#8e8e93] bg-white/[0.07] px-1.5 py-0.5 rounded-[5px] shrink-0">
+              {isMac ? '⌘P' : 'Ctrl+P'}
+            </span>
+          </button>
+        </div>
 
-        {/* Right: Update Pill + Layout Controls (+ Native Windows Window Buttons on win32) */}
+        {/* Right: Update Pill + Open, Airy Native Toolbar Buttons (Zero Cramped Pill Box) */}
         <div className="flex items-center space-x-1 app-no-drag shrink-0">
           {(updateState.status === 'available' ||
             updateState.status === 'downloading' ||
@@ -1341,46 +1273,46 @@ export default function App() {
             </button>
           )}
 
-          <div className={isMac ? 'liquid-glass-group h-[32px] flex items-center space-x-0.5 px-1.5 rounded-full' : 'flex items-center space-x-1'}>
+          <div className="flex items-center space-x-0.5">
           <button
             onClick={() => setShowLeftSidebar(!showLeftSidebar)}
-            className={`p-1.5 ${isMac ? 'rounded-full' : 'rounded-[5px]'} transition-colors ${
-              showLeftSidebar ? 'text-zinc-100 hover:bg-white/[0.1]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08]'
+            className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
+              showLeftSidebar ? 'text-[#e5e5e7] bg-white/[0.07] hover:bg-white/[0.12]' : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
             }`}
             title="Toggle Primary Side Bar (⌘B)"
           >
-            {showLeftSidebar ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeft className="w-3.5 h-3.5" />}
+            {showLeftSidebar ? <PanelLeftClose className="w-[15px] h-[15px]" strokeWidth={1.75} /> : <PanelLeft className="w-[15px] h-[15px]" strokeWidth={1.75} />}
           </button>
           <button
             onClick={() => setShowTerminal(!showTerminal)}
-            className={`p-1.5 ${isMac ? 'rounded-full' : 'rounded-[5px]'} transition-colors ${
-              showTerminal ? 'text-zinc-100 hover:bg-white/[0.1]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08]'
+            className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
+              showTerminal ? 'text-[#e5e5e7] bg-white/[0.07] hover:bg-white/[0.12]' : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
             }`}
             title="Toggle Panel (⌘J)"
           >
-            <TerminalIcon className="w-3.5 h-3.5" />
+            <TerminalIcon className="w-[15px] h-[15px]" strokeWidth={1.75} />
           </button>
           <button
             onClick={() => setShowRightPane(!showRightPane)}
-            className={`p-1.5 ${isMac ? 'rounded-full' : 'rounded-[5px]'} transition-colors ${
-              showRightPane ? 'text-zinc-100 hover:bg-white/[0.1]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08]'
+            className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
+              showRightPane ? 'text-[#e5e5e7] bg-white/[0.07] hover:bg-white/[0.12]' : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
             }`}
             title="Toggle Secondary Side Bar (⌥⌘B)"
           >
-            {showRightPane ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRight className="w-3.5 h-3.5" />}
+            {showRightPane ? <PanelRightClose className="w-[15px] h-[15px]" strokeWidth={1.75} /> : <PanelRight className="w-[15px] h-[15px]" strokeWidth={1.75} />}
           </button>
 
           <div className="relative">
             <button
               onClick={() => setShowLayoutMenu((v) => !v)}
-              className={`p-1.5 rounded-md transition-colors ${
+              className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
                 showLayoutMenu
                   ? 'text-white bg-white/[0.12]'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
+                  : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
               }`}
               title="Customize Layout (Move Side Bar, Hide Panels, Zen Mode)"
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <LayoutGrid className="w-[15px] h-[15px]" strokeWidth={1.75} />
             </button>
 
             {showLayoutMenu && (
@@ -1465,10 +1397,10 @@ export default function App() {
 
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className={`p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.1] ${isMac ? 'rounded-full' : 'rounded-md'} transition-colors`}
+            className="w-7 h-7 flex items-center justify-center text-[#8e8e93] hover:text-white hover:bg-white/[0.08] rounded-[7px] transition-colors"
             title="Settings (API Keys & Preferences)"
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="w-[15px] h-[15px]" strokeWidth={1.75} />
           </button>
           </div>
 
@@ -2433,43 +2365,25 @@ export default function App() {
                     className={`${isGlassTheme ? 'glass-sidebar' : ''} bento-card h-full flex flex-col shrink-0`}
                     style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
-                    {/* Clean VS Code Flat Underline Panel Tabs */}
+                    {/* Right Panel Header: Apple Liquid Glass Sliding Pill (Web AI | Agent | Preview) */}
                     <div
-                      className="h-[35px] border-b flex items-center justify-between px-3 shrink-0 select-none"
+                      className="h-[42px] border-b flex items-center justify-between px-2.5 shrink-0 select-none"
                       style={{
                         backgroundColor: isGlassTheme ? 'rgba(24,24,24,0.72)' : theme.titleBarBg,
                         borderColor: 'rgba(255,255,255,0.08)'
                       }}
                     >
-                      <div className="flex items-center space-x-4 h-full">
-                        {(
-                          [
-                            { id: 'web_ai', label: 'WEB AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
-                            { id: 'chat', label: 'AGENT', title: 'Local & API AI Agent Chat' },
-                            { id: 'preview', label: 'PREVIEW', title: 'Live Localhost Preview' }
-                          ] as const
-                        ).map((tab) => {
-                          const active = rightTab === tab.id
-                          return (
-                            <button
-                              key={tab.id}
-                              onClick={() => setRightTab(tab.id)}
-                              title={tab.title}
-                              className={`h-full relative flex items-center text-[11px] font-medium tracking-wide transition-colors ${
-                                active ? 'text-white' : 'text-[#858585] hover:text-[#cccccc]'
-                              }`}
-                            >
-                              <span>{tab.label}</span>
-                              {active && (
-                                <span
-                                  className="absolute bottom-0 left-0 right-0 h-[1.5px] rounded-full"
-                                  style={{ backgroundColor: theme.accentColor }}
-                                />
-                              )}
-                            </button>
-                          )
-                        })}
-                      </div>
+                      <LiquidGlassTabs
+                        fullWidth
+                        size="sm"
+                        activeId={rightTab}
+                        onSelect={(id) => setRightTab(id)}
+                        items={[
+                          { id: 'web_ai', label: 'Web AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
+                          { id: 'chat', label: 'Agent', title: 'Local & API AI Agent Chat' },
+                          { id: 'preview', label: 'Preview', title: 'Live Localhost Preview' }
+                        ]}
+                      />
                     </div>
 
                     {/* Right Content */}

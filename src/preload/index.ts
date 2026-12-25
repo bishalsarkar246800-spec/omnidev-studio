@@ -42,6 +42,7 @@ export interface ElectronAPI {
   close: () => void
   newWindow: () => void
   onWindowFocusChange: (callback: (focused: boolean) => void) => () => void
+  onFullScreenChange: (callback: (isFullScreen: boolean) => void) => () => void
 
   // File System Operations
   openFolderDialog: () => Promise<string | null>
@@ -311,6 +312,11 @@ const api: ElectronAPI = {
     const handler = (_event: any, focused: boolean) => callback(focused)
     ipcRenderer.on('window:focusChange', handler)
     return () => ipcRenderer.removeListener('window:focusChange', handler)
+  },
+  onFullScreenChange: (callback) => {
+    const handler = (_event: any, isFullScreen: boolean) => callback(isFullScreen)
+    ipcRenderer.on('window:fullScreenChange', handler)
+    return () => ipcRenderer.removeListener('window:fullScreenChange', handler)
   },
 
   openFolderDialog: () => ipcRenderer.invoke('fs:openFolderDialog'),
