@@ -1063,6 +1063,161 @@ ipcMain.handle(
   }
 )
 
+// --- Built-in Static Live Server (Go Live for HTML/CSS/JS workspaces) ---
+let liveHttpServer: http.Server | null = null
+let liveServerPort = 0
+
+const LIVE_MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.wasm': 'application/wasm',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8'
+}
+
+function stopBuiltInLiveServer(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!liveHttpServer) {
+      liveServerPort = 0
+      resolve()
+      return
+    }
+    const srv = liveHttpServer
+    liveHttpServer = null
+    liveServerPort = 0
+    try {
+      srv.close(() => resolve())
+    } catch {
+      resolve()
+    }
+  })
+}
+
+ipcMain.handle(
+  'liveServer:start',
+  async (_event, payload: { rootDir: string; entryFile?: string | null }) => {
+    if (!payload?.rootDir || typeof payload.rootDir !== 'string') {
+      return { ok: false, url: null, port: 0, error: 'Open a folder first to start Live Server.' }
+    }
+    let resolvedRoot: string
+    try {
+      resolvedRoot = fs.realpathSync(payload.rootDir)
+    } catch {
+      return { ok: false, url: null, port: 0, error: 'Workspace folder does not exist.' }
+    }
+
+    await stopBuiltInLiveServer()
+
+    const server = http.createServer((req, res) => {
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1')
+        let relPath = decodeURIComponent(reqUrl.pathname)
+        if (relPath === '/' || relPath === '') {
+          relPath = '/index.html'
+        }
+        const candidate = path.resolve(resolvedRoot, '.' + relPath)
+        if (candidate !== resolvedRoot && !candidate.startsWith(resolvedRoot + path.sep)) {
+          res.writeHead(403)
+          res.end('Forbidden')
+          return
+        }
+        let targetFile = candidate
+        if (fs.existsSync(targetFile) && fs.statSync(targetFile).isDirectory()) {
+          targetFile = join(targetFile, 'index.html')
+        }
+        if (!fs.existsSync(targetFile) || !fs.statSync(targetFile).isFile()) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+          res.end(`404 Not Found: ${relPath}`)
+          return
+        }
+        const realTarget = fs.realpathSync(targetFile)
+        if (!realTarget.startsWith(resolvedRoot + path.sep)) {
+          res.writeHead(403)
+          res.end('Forbidden')
+          return
+        }
+        const ext = path.extname(realTarget).toLowerCase()
+        res.writeHead(200, {
+          'Content-Type': LIVE_MIME_TYPES[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-store, no-cache, must-revalidate'
+        })
+        fs.createReadStream(realTarget).pipe(res)
+      } catch {
+        res.writeHead(500)
+        res.end('Internal Server Error')
+      }
+    })
+
+    const bindPort = (portToTry: number): Promise<number> =>
+      new Promise((resolve, reject) => {
+        server.once('error', (err: any) => {
+          if (err?.code === 'EADDRINUSE' && portToTry >= 5500 && portToTry < 5520) {
+            resolve(bindPort(portToTry + 1))
+          } else if (err?.code === 'EADDRINUSE' && portToTry !== 0) {
+            resolve(bindPort(0))
+          } else {
+            reject(err)
+          }
+        })
+        server.listen(portToTry, '127.0.0.1', () => {
+          const addr = server.address()
+          const bound = typeof addr === 'object' && addr ? addr.port : portToTry
+          resolve(bound)
+        })
+      })
+
+    try {
+      const port = await bindPort(5500)
+      liveHttpServer = server
+      liveServerPort = port
+
+      let entryUrlPath = '/'
+      if (payload.entryFile && /\.(html?|svg)$/i.test(payload.entryFile)) {
+        try {
+          const resolvedEntry = fs.realpathSync(payload.entryFile)
+          if (resolvedEntry.startsWith(resolvedRoot + path.sep)) {
+            entryUrlPath =
+              '/' +
+              path
+                .relative(resolvedRoot, resolvedEntry)
+                .split(path.sep)
+                .map(encodeURIComponent)
+                .join('/')
+          }
+        } catch {
+          // fallback to root
+        }
+      }
+      const url = `http://127.0.0.1:${port}${entryUrlPath}`
+      return { ok: true, url, port, error: null }
+    } catch (e: any) {
+      return { ok: false, url: null, port: 0, error: e?.message || 'Failed to start Live Server' }
+    }
+  }
+)
+
+ipcMain.handle('liveServer:stop', async () => {
+  await stopBuiltInLiveServer()
+  return { ok: true }
+})
+
 // --- Live System RAM & Performance Metrics ---
 ipcMain.handle('system:getMetrics', async () => {
   const mem = process.memoryUsage()

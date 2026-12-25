@@ -228,6 +228,11 @@ export interface ElectronAPI {
     language: string
   }) => Promise<{ completion: string }>
   getSystemMetrics: () => Promise<{ ramMB: number; processCount: number }>
+  liveServerStart: (payload: {
+    rootDir: string
+    entryFile?: string | null
+  }) => Promise<{ ok: boolean; url: string | null; port: number; error: string | null }>
+  liveServerStop: () => Promise<{ ok: boolean }>
   restRequest: (payload: {
     method: string
     url: string
@@ -384,6 +389,8 @@ const api: ElectronAPI = {
   detectLocalModels: () => ipcRenderer.invoke('ai:detectLocalModels'),
   aiInlineComplete: (payload) => ipcRenderer.invoke('ai:inlineComplete', payload),
   getSystemMetrics: () => ipcRenderer.invoke('system:getMetrics'),
+  liveServerStart: (payload) => ipcRenderer.invoke('liveServer:start', payload),
+  liveServerStop: () => ipcRenderer.invoke('liveServer:stop'),
   restRequest: (payload) => ipcRenderer.invoke('rest:request', payload),
 
   saveApiKey: (provider, key) => ipcRenderer.invoke('settings:saveApiKey', provider, key),

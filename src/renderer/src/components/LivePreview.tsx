@@ -15,14 +15,22 @@ import {
 
 interface LivePreviewProps {
   detectedUrl: string | null
+  reloadNonce?: number
+  onStartLiveServer?: () => void
   onSendErrorToAi?: (errorMsg: string) => void
 }
 
-export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl, onSendErrorToAi }) => {
-  const [url, setUrl] = useState('http://localhost:5173')
-  const [inputUrl, setInputUrl] = useState('http://localhost:5173')
+export const LivePreview: React.FC<LivePreviewProps> = ({
+  detectedUrl,
+  reloadNonce = 0,
+  onStartLiveServer,
+  onSendErrorToAi
+}) => {
+  const [url, setUrl] = useState(detectedUrl || 'http://localhost:5173')
+  const [inputUrl, setInputUrl] = useState(detectedUrl || 'http://localhost:5173')
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop')
   const [consoleErrors, setConsoleErrors] = useState<string[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
   const webviewRef = useRef<any>(null)
 
   useEffect(() => {
@@ -33,16 +41,39 @@ export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl, onSendErr
         setConsoleErrors((prev) => [...prev.slice(-9), String(ev.message)])
       }
     }
+    const onFail = (ev: any) => {
+      // Ignore benign aborted navigations (-3)
+      if (ev?.errorCode !== -3) {
+        setLoadFailed(true)
+      }
+    }
+    const onSuccess = () => {
+      setLoadFailed(false)
+    }
     wv.addEventListener?.('console-message', onConsole)
-    return () => wv.removeEventListener?.('console-message', onConsole)
+    wv.addEventListener?.('did-fail-load', onFail)
+    wv.addEventListener?.('did-finish-load', onSuccess)
+    return () => {
+      wv.removeEventListener?.('console-message', onConsole)
+      wv.removeEventListener?.('did-fail-load', onFail)
+      wv.removeEventListener?.('did-finish-load', onSuccess)
+    }
   }, [url])
 
   useEffect(() => {
     if (detectedUrl) {
+      setLoadFailed(false)
       setUrl(detectedUrl)
       setInputUrl(detectedUrl)
     }
   }, [detectedUrl])
+
+  useEffect(() => {
+    if (reloadNonce > 0) {
+      setLoadFailed(false)
+      webviewRef.current?.reload()
+    }
+  }, [reloadNonce])
 
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault()
@@ -195,9 +226,9 @@ export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl, onSendErr
       </div>
 
       {/* Embedded Webview Container */}
-      <div className="flex-1 flex justify-center items-stretch bg-[#0d0f13] overflow-hidden p-2">
+      <div className="flex-1 relative flex justify-center items-stretch bg-[#0d0f13] overflow-hidden p-2">
         <div
-          className="h-full bg-white rounded-md shadow-2xl overflow-hidden transition-all duration-200"
+          className="h-full bg-white rounded-md shadow-2xl overflow-hidden transition-all duration-200 relative"
           style={{ width: getViewportWidth() }}
         >
           <webview
@@ -207,6 +238,38 @@ export const LivePreview: React.FC<LivePreviewProps> = ({ detectedUrl, onSendErr
             // @ts-ignore
             allowpopups="true"
           />
+          {loadFailed && (
+            <div className="absolute inset-0 bg-[#141416] flex flex-col items-center justify-center p-6 text-center space-y-3">
+              <div className="text-[13px] font-medium text-zinc-200">
+                No server running at <span className="font-mono text-sky-400">{url}</span>
+              </div>
+              <p className="text-[11.5px] text-zinc-400 max-w-xs leading-relaxed">
+                Start the built-in Live Server to preview your HTML/CSS/JS workspace instantly, or run your dev server in Terminal.
+              </p>
+              <div className="flex items-center space-x-2 pt-1">
+                {onStartLiveServer && (
+                  <button
+                    onClick={() => {
+                      setLoadFailed(false)
+                      onStartLiveServer()
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg bg-[#0A84FF] hover:bg-[#1a8eff] text-white text-xs font-medium transition-colors"
+                  >
+                    Start Live Server
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setLoadFailed(false)
+                    handleReload()
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 text-xs transition-colors"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
       {/* Captured Preview Console Errors Bar -> 1-Click Send to AI */}

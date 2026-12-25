@@ -286,6 +286,7 @@ export default function App() {
     return localStorage.getItem('omnidev_sandbox_enabled') === 'true'
   })
   const [liveServerActive, setLiveServerActive] = useState(false)
+  const [livePreviewReloadNonce, setLivePreviewReloadNonce] = useState(0)
   const [isFullScreen, setIsFullScreen] = useState(false)
   const isMac =
     (window.electronAPI?.platform ||
@@ -745,6 +746,9 @@ export default function App() {
     setTimeout(() => setSaveSuccess(false), 2000)
     pushNotification('success', 'File Saved', activeFilePath.split('/').pop() || activeFilePath)
     refreshFiles()
+    if (liveServerActive) {
+      setLivePreviewReloadNonce((n) => n + 1)
+    }
   }
 
   const handleTriggerNewItem = async (parentPath: string | null, type: 'file' | 'folder') => {
@@ -2442,6 +2446,31 @@ export default function App() {
                       ) : (
                         <LivePreview
                           detectedUrl={detectedUrl}
+                          reloadNonce={livePreviewReloadNonce}
+                          onStartLiveServer={async () => {
+                            const rootDir =
+                              projectPath ||
+                              (activeFilePath && activeFilePath.includes('/')
+                                ? activeFilePath.slice(0, activeFilePath.lastIndexOf('/'))
+                                : null)
+                            if (!rootDir || !window.electronAPI?.liveServerStart) {
+                              pushNotification('warning', 'Live Server', 'Open a folder first to start Live Server.')
+                              return
+                            }
+                            const res = await window.electronAPI.liveServerStart({
+                              rootDir,
+                              entryFile: activeFilePath
+                            })
+                            if (res.ok && res.url) {
+                              setLiveServerActive(true)
+                              setDetectedUrl(res.url)
+                              setShowRightPane(true)
+                              setRightTab('preview')
+                              setLivePreviewReloadNonce((n) => n + 1)
+                            } else {
+                              pushNotification('warning', 'Live Server Failed', res.error || 'Could not start server.')
+                            }
+                          }}
                           onSendErrorToAi={(errMsg) => {
                             setRightTab('chat')
                             setTerminalAiPrompt({
@@ -2534,15 +2563,37 @@ export default function App() {
             handleFormatActiveDocument()
             pushNotification('success', 'Document Formatted', 'Formatted active document with Prettier.')
           }}
-          onToggleLiveServer={() => {
-            setLiveServerActive((prev) => {
-              const next = !prev
-              if (next) {
-                setShowRightPane(true)
-                setRightTab('preview')
-              }
-              return next
+          onToggleLiveServer={async () => {
+            if (liveServerActive) {
+              await window.electronAPI?.liveServerStop?.()
+              setLiveServerActive(false)
+              return
+            }
+            const rootDir =
+              projectPath ||
+              (activeFilePath && activeFilePath.includes('/')
+                ? activeFilePath.slice(0, activeFilePath.lastIndexOf('/'))
+                : null)
+            if (!rootDir || !window.electronAPI?.liveServerStart) {
+              setShowRightPane(true)
+              setRightTab('preview')
+              pushNotification('warning', 'Live Server', 'Open a folder first to serve HTML files.')
+              return
+            }
+            const res = await window.electronAPI.liveServerStart({
+              rootDir,
+              entryFile: activeFilePath
             })
+            if (res.ok && res.url) {
+              setLiveServerActive(true)
+              setDetectedUrl(res.url)
+              setShowRightPane(true)
+              setRightTab('preview')
+              setLivePreviewReloadNonce((n) => n + 1)
+              pushNotification('success', 'Live Server Started', `Serving at ${res.url}`)
+            } else {
+              pushNotification('warning', 'Live Server Failed', res.error || 'Could not start Live Server.')
+            }
           }}
           onToggleAutocomplete={() => {
             setAutocompleteEnabled((prev) => {
