@@ -105,13 +105,18 @@ export const DevToolsTab: React.FC<DevToolsTabProps> = ({ onClose }) => {
 
   const regexEvaluation = useMemo(() => {
     if (!regexPattern) return { matches: [] as Array<{ text: string; index: number; groups: string[] }>, error: null }
+    if (regexPattern.length > 500) {
+      return { matches: [], error: 'Regex pattern too long (max 500 chars for safety).' }
+    }
+    const sanitizedFlags = regexFlags.replace(/[^gimsuy]/g, '')
+    const boundedSample = regexSample.slice(0, 20000)
     try {
-      const safeFlags = regexFlags.includes('g') ? regexFlags : `${regexFlags}g`
+      const safeFlags = sanitizedFlags.includes('g') ? sanitizedFlags : `${sanitizedFlags}g`
       const re = new RegExp(regexPattern, safeFlags)
       const matches: Array<{ text: string; index: number; groups: string[] }> = []
       let m: RegExpExecArray | null
       let guard = 0
-      while ((m = re.exec(regexSample)) !== null && guard < 100) {
+      while ((m = re.exec(boundedSample)) !== null && guard < 100) {
         guard += 1
         matches.push({ text: m[0], index: m.index, groups: m.slice(1) })
         if (m[0].length === 0) re.lastIndex += 1

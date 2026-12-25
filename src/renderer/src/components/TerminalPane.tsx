@@ -11,6 +11,8 @@ interface TerminalTab {
 }
 
 const ERROR_PATTERN = /(error:|exception|traceback|syntaxerror|typeerror|referenceerror|ts\d{4}:|command not found|enoent|eaddrinuse|failed to compile)/i
+const DANGEROUS_CMD_PATTERN =
+  /(\brm\s+-[a-z]*[rf]|^\s*sudo\b|\bsudo\s+|\bmkfs\b|\bdd\s+if=|\bchmod\s+-R\s+777\b|>\s*\/dev\/|\bshutdown\b|\breboot\b|\bcurl\b[^|\n]*\|\s*(ba)?sh\b|\bwget\b[^|\n]*\|\s*(ba)?sh\b|:\(\)\s*\{)/i
 
 export const TerminalPane: React.FC<{
   bgColor?: string
@@ -249,6 +251,7 @@ export const TerminalPane: React.FC<{
           .replace(/```$/gm, '')
           .trim()
           .split('\n')[0]
+          .replace(/[\r\n\x00-\x1f\x7f]/g, '')
           .trim()
         setAiCmdResult(cleaned)
         setAiCmdLoading(false)
@@ -260,9 +263,13 @@ export const TerminalPane: React.FC<{
     )
   }
 
+  const isDangerousCommand = Boolean(aiCmdResult && DANGEROUS_CMD_PATTERN.test(aiCmdResult))
+
   const handleRunGeneratedCommand = (execute: boolean) => {
     if (!aiCmdResult || !activeTabId) return
-    window.electronAPI?.terminalWrite(activeTabId, execute ? `${aiCmdResult}\r` : aiCmdResult)
+    if (execute && isDangerousCommand) return
+    const safeCmd = aiCmdResult.replace(/[\r\n\x00-\x1f\x7f]/g, '')
+    window.electronAPI?.terminalWrite(activeTabId, execute ? `${safeCmd}\r` : safeCmd)
     setShowAiCmdBar(false)
     setAiCmdPrompt('')
     setAiCmdResult('')
@@ -382,8 +389,25 @@ export const TerminalPane: React.FC<{
           {aiCmdError && <div className="text-[11px] text-red-400 font-mono">{aiCmdError}</div>}
 
           {aiCmdResult && (
-            <div className="flex items-center justify-between bg-black/50 border border-emerald-500/30 rounded px-2 py-1">
-              <code className="text-[11.5px] font-mono text-emerald-300 truncate pr-2">$ {aiCmdResult}</code>
+            <div
+              className={`flex items-center justify-between bg-black/50 border rounded px-2 py-1 ${
+                isDangerousCommand ? 'border-red-500/50' : 'border-emerald-500/30'
+              }`}
+            >
+              <div className="min-w-0 pr-2">
+                <code
+                  className={`text-[11.5px] font-mono truncate block ${
+                    isDangerousCommand ? 'text-red-300' : 'text-emerald-300'
+                  }`}
+                >
+                  $ {aiCmdResult}
+                </code>
+                {isDangerousCommand && (
+                  <span className="text-[10px] text-red-400">
+                    Potentially destructive command detected — 1-click Run blocked. Use Insert to review carefully.
+                  </span>
+                )}
+              </div>
               <div className="flex items-center space-x-1 shrink-0">
                 <button
                   onClick={() => handleRunGeneratedCommand(false)}
@@ -393,14 +417,16 @@ export const TerminalPane: React.FC<{
                   <CornerDownLeft className="w-3 h-3" />
                   <span>Insert</span>
                 </button>
-                <button
-                  onClick={() => handleRunGeneratedCommand(true)}
-                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-medium flex items-center space-x-1"
-                  title="Execute command immediately"
-                >
-                  <Play className="w-3 h-3" />
-                  <span>Run</span>
-                </button>
+                {!isDangerousCommand && (
+                  <button
+                    onClick={() => handleRunGeneratedCommand(true)}
+                    className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-medium flex items-center space-x-1"
+                    title="Execute command immediately"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>Run</span>
+                  </button>
+                )}
               </div>
             </div>
           )}

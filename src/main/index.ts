@@ -1099,8 +1099,23 @@ ipcMain.handle(
 )
 
 // --- Live Listening Ports & Process Manager ---
+const allowedKillablePortPids = new Set<number>()
+
+function getProtectedAppPids(): Set<number> {
+  const protectedPids = new Set<number>([process.pid, process.ppid])
+  try {
+    for (const metric of app.getAppMetrics()) {
+      if (metric.pid) protectedPids.add(metric.pid)
+    }
+  } catch {
+    // ignore metrics failure
+  }
+  return protectedPids
+}
+
 ipcMain.handle('ports:listActive', async () => {
   try {
+    const protectedPids = getProtectedAppPids()
     if (process.platform === 'win32') {
       const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => {
         execFile('netstat', ['-ano', '-p', 'TCP'], { timeout: 5000 }, (err, stdout) => {
@@ -1110,6 +1125,7 @@ ipcMain.handle('ports:listActive', async () => {
       })
       const seen = new Set<string>()
       const ports: Array<{ port: number; pid: number; processName: string; address: string; url: string }> = []
+      allowedKillablePortPids.clear()
       for (const line of stdout.split('\n')) {
         if (!line.includes('LISTENING')) continue
         const parts = line.trim().split(/\s+/)
@@ -1117,11 +1133,12 @@ ipcMain.handle('ports:listActive', async () => {
         const addr = parts[1]
         const pid = Number(parts[4])
         const portMatch = addr.match(/:(\d+)$/)
-        if (!portMatch || !Number.isFinite(pid)) continue
+        if (!portMatch || !Number.isInteger(pid) || pid <= 1) continue
         const port = Number(portMatch[1])
         const key = `${port}:${pid}`
         if (seen.has(key)) continue
         seen.add(key)
+        if (!protectedPids.has(pid)) allowedKillablePortPids.add(pid)
         ports.push({
           port,
           pid,
@@ -1141,6 +1158,7 @@ ipcMain.handle('ports:listActive', async () => {
     })
     const seen = new Set<string>()
     const ports: Array<{ port: number; pid: number; processName: string; address: string; url: string }> = []
+    allowedKillablePortPids.clear()
     for (const line of stdout.split('\n').slice(1)) {
       const parts = line.trim().split(/\s+/)
       if (parts.length < 9) continue
@@ -1148,11 +1166,12 @@ ipcMain.handle('ports:listActive', async () => {
       const pid = Number(parts[1])
       const nameCol = parts[8] || ''
       const portMatch = nameCol.match(/:(\d+)$/)
-      if (!portMatch || !Number.isFinite(pid)) continue
+      if (!portMatch || !Number.isInteger(pid) || pid <= 1) continue
       const port = Number(portMatch[1])
       const key = `${port}:${pid}`
       if (seen.has(key)) continue
       seen.add(key)
+      if (!protectedPids.has(pid)) allowedKillablePortPids.add(pid)
       ports.push({
         port,
         pid,
@@ -1169,11 +1188,21 @@ ipcMain.handle('ports:listActive', async () => {
 
 ipcMain.handle('ports:killProcess', async (_event, pid: number) => {
   const numericPid = Number(pid)
-  if (!Number.isInteger(numericPid) || numericPid <= 1 || numericPid === process.pid) {
-    return { ok: false, error: 'Invalid or protected process ID' }
+  const protectedPids = getProtectedAppPids()
+  if (
+    !Number.isInteger(numericPid) ||
+    numericPid <= 1 ||
+    protectedPids.has(numericPid) ||
+    !allowedKillablePortPids.has(numericPid)
+  ) {
+    return {
+      ok: false,
+      error: 'Blocked: PID is protected or not an active listening port process. Refresh ports first.'
+    }
   }
   try {
     process.kill(numericPid, 'SIGTERM')
+    allowedKillablePortPids.delete(numericPid)
     return { ok: true, error: null }
   } catch (e: any) {
     return { ok: false, error: e?.message || 'Failed to terminate process' }
@@ -1181,18 +1210,36 @@ ipcMain.handle('ports:killProcess', async (_event, pid: number) => {
 })
 
 // --- Workspace Project Rules Loader (.omnidevrules / OMNIDEV.md / .cursorrules / CLAUDE.md) ---
+function redactRulesSecrets(text: string): string {
+  return text
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
+    .replace(/\b(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})\b/g, '[REDACTED_SECRET]')
+}
+
 ipcMain.handle('fs:readProjectRules', async (_event, rootPath: string) => {
-  if (!rootPath) {
+  if (!rootPath || typeof rootPath !== 'string') {
     return { found: false, fileName: null, filePath: null, content: '' }
   }
+  let resolvedRoot: string
+  try {
+    resolvedRoot = fs.realpathSync(rootPath)
+  } catch {
+    return { found: false, fileName: null, filePath: null, content: '' }
+  }
+
   const candidates = ['.omnidevrules', 'OMNIDEV.md', '.cursorrules', 'CLAUDE.md']
   for (const fileName of candidates) {
-    const candidatePath = join(rootPath, fileName)
+    const candidatePath = join(resolvedRoot, fileName)
     try {
-      if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
-        const content = fs.readFileSync(candidatePath, 'utf-8').slice(0, 12000)
-        return { found: true, fileName, filePath: candidatePath, content }
-      }
+      if (!fs.existsSync(candidatePath)) continue
+      const lstat = fs.lstatSync(candidatePath)
+      // Reject symlinks to prevent exfiltrating files outside the workspace (e.g. ~/.ssh/id_rsa)
+      if (lstat.isSymbolicLink() || !lstat.isFile()) continue
+      const resolvedCandidate = fs.realpathSync(candidatePath)
+      if (!resolvedCandidate.startsWith(resolvedRoot + path.sep)) continue
+      const rawContent = fs.readFileSync(resolvedCandidate, 'utf-8').slice(0, 12000)
+      const content = redactRulesSecrets(rawContent)
+      return { found: true, fileName, filePath: resolvedCandidate, content }
     } catch {
       // Ignore unreadable candidates and continue
     }
