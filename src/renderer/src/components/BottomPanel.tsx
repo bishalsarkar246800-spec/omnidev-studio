@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertCircle, AlertTriangle, Trash2, ExternalLink, X, Radio, ChevronUp, ChevronDown } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Trash2, ExternalLink, X, Radio, ChevronUp, ChevronDown, RefreshCw, Skull } from 'lucide-react'
 import { TerminalPane } from './TerminalPane'
 
 export interface DiagnosticItem {
@@ -62,15 +62,60 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   const [debugLines, setDebugLines] = React.useState<Array<{ type: 'in' | 'out' | 'err'; text: string }>>([
     { type: 'out', text: 'OmniDev Debug Console ready. Evaluate JavaScript expressions below.' }
   ])
+  const [activePorts, setActivePorts] = React.useState<
+    Array<{ port: number; pid: number; processName: string; address: string; url: string }>
+  >([])
+  const [portsLoading, setPortsLoading] = React.useState(false)
+  const [portError, setPortError] = React.useState<string | null>(null)
+  const [killingPid, setKillingPid] = React.useState<number | null>(null)
+
+  const refreshActivePorts = React.useCallback(async () => {
+    if (!window.electronAPI?.portsListActive) return
+    setPortsLoading(true)
+    setPortError(null)
+    try {
+      const res = await window.electronAPI.portsListActive()
+      setActivePorts(res.ports || [])
+      if (res.error) setPortError(res.error)
+    } catch (e: any) {
+      setPortError(e?.message || 'Failed to scan ports')
+    } finally {
+      setPortsLoading(false)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (activeTab === 'ports') {
+      refreshActivePorts()
+    }
+  }, [activeTab, refreshActivePorts])
+
+  const handleKillPortProcess = async (pid: number) => {
+    if (!window.electronAPI?.portsKillProcess) return
+    setKillingPid(pid)
+    try {
+      const res = await window.electronAPI.portsKillProcess(pid)
+      if (!res.ok && res.error) {
+        setPortError(res.error)
+      } else {
+        setTimeout(() => refreshActivePorts(), 300)
+      }
+    } finally {
+      setKillingPid(null)
+    }
+  }
+
   const errorCount = problems.filter((p) => p.severity === 'error').length
   const warningCount = problems.filter((p) => p.severity === 'warning').length
+
+  const totalPortsBadge = Math.max(detectedPorts.length, activePorts.length)
 
   const tabs: { id: BottomPanelTab; label: string; badge?: number }[] = [
     { id: 'problems', label: 'PROBLEMS', badge: problems.length },
     { id: 'output', label: 'OUTPUT' },
     { id: 'debug_console', label: 'DEBUG CONSOLE' },
     { id: 'terminal', label: 'TERMINAL' },
-    { id: 'ports', label: 'PORTS', badge: detectedPorts.length }
+    { id: 'ports', label: 'PORTS', badge: totalPortsBadge }
   ]
 
   const handleEvalDebug = (e: React.FormEvent) => {
@@ -266,43 +311,105 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
         )}
 
         {activeTab === 'ports' && (
-          <div className="h-full overflow-y-auto p-3 text-xs">
-            {detectedPorts.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-zinc-500 text-[11.5px]">
-                No local dev servers detected yet. Start a server in Terminal to see forwarded ports here.
+          <div className="h-full overflow-y-auto p-3 text-xs space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] text-zinc-400">
+                Live Listening TCP Ports &amp; Terminal Servers
+              </div>
+              <button
+                onClick={refreshActivePorts}
+                disabled={portsLoading}
+                className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 text-[11px] disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${portsLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {portError && (
+              <div className="px-2.5 py-1.5 rounded bg-red-500/10 border border-red-500/30 text-red-300 text-[11px]">
+                {portError}
+              </div>
+            )}
+
+            {activePorts.length === 0 && detectedPorts.length === 0 ? (
+              <div className="h-32 flex items-center justify-center text-zinc-500 text-[11.5px]">
+                No listening local ports detected. Start a server or click Refresh to scan.
               </div>
             ) : (
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/[0.08] text-[10.5px] uppercase tracking-wider text-zinc-500">
                     <th className="py-1.5 px-2">Port</th>
+                    <th className="py-1.5 px-2">Process</th>
+                    <th className="py-1.5 px-2">PID</th>
                     <th className="py-1.5 px-2">Local Address</th>
-                    <th className="py-1.5 px-2 text-right">Action</th>
+                    <th className="py-1.5 px-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {detectedPorts.map((url) => {
-                    const portMatch = url.match(/:(\d+)/)
-                    const port = portMatch ? portMatch[1] : '80'
-                    return (
-                      <tr key={url} className="border-b border-white/[0.04] hover:bg-white/[0.04]">
-                        <td className="py-1.5 px-2 font-mono text-emerald-400 flex items-center space-x-1.5">
-                          <Radio className="w-3 h-3 animate-pulse" />
-                          <span>{port}</span>
-                        </td>
-                        <td className="py-1.5 px-2 font-mono text-zinc-300">{url}</td>
-                        <td className="py-1.5 px-2 text-right">
-                          <button
-                            onClick={() => onOpenPortInPreview(url)}
-                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-[#0078d4]/80 hover:bg-[#0078d4] text-white text-[11px]"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            <span>Open Preview</span>
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
+                  {activePorts.map((item) => (
+                    <tr
+                      key={`${item.port}-${item.pid}`}
+                      className="border-b border-white/[0.04] hover:bg-white/[0.04]"
+                    >
+                      <td className="py-1.5 px-2 font-mono text-emerald-400 flex items-center space-x-1.5">
+                        <Radio className="w-3 h-3 animate-pulse" />
+                        <span>{item.port}</span>
+                      </td>
+                      <td className="py-1.5 px-2 font-mono text-zinc-200">{item.processName}</td>
+                      <td className="py-1.5 px-2 font-mono text-zinc-400">{item.pid}</td>
+                      <td className="py-1.5 px-2 font-mono text-zinc-300">{item.url}</td>
+                      <td className="py-1.5 px-2 text-right space-x-1.5">
+                        <button
+                          onClick={() => onOpenPortInPreview(item.url)}
+                          className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-[#0078d4]/80 hover:bg-[#0078d4] text-white text-[11px]"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Preview</span>
+                        </button>
+                        <button
+                          onClick={() => handleKillPortProcess(item.pid)}
+                          disabled={killingPid === item.pid}
+                          className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/35 text-red-300 border border-red-500/30 text-[11px] disabled:opacity-40"
+                          title={`Terminate PID ${item.pid}`}
+                        >
+                          <Skull className="w-3 h-3" />
+                          <span>{killingPid === item.pid ? 'Killing...' : 'Kill'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {detectedPorts
+                    .filter((url) => {
+                      const m = url.match(/:(\d+)/)
+                      const p = m ? Number(m[1]) : 80
+                      return !activePorts.some((ap) => ap.port === p)
+                    })
+                    .map((url) => {
+                      const portMatch = url.match(/:(\d+)/)
+                      const port = portMatch ? portMatch[1] : '80'
+                      return (
+                        <tr key={url} className="border-b border-white/[0.04] hover:bg-white/[0.04]">
+                          <td className="py-1.5 px-2 font-mono text-emerald-400 flex items-center space-x-1.5">
+                            <Radio className="w-3 h-3 animate-pulse" />
+                            <span>{port}</span>
+                          </td>
+                          <td className="py-1.5 px-2 font-mono text-zinc-400">terminal</td>
+                          <td className="py-1.5 px-2 font-mono text-zinc-500">—</td>
+                          <td className="py-1.5 px-2 font-mono text-zinc-300">{url}</td>
+                          <td className="py-1.5 px-2 text-right">
+                            <button
+                              onClick={() => onOpenPortInPreview(url)}
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-[#0078d4]/80 hover:bg-[#0078d4] text-white text-[11px]"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              <span>Preview</span>
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
                 </tbody>
               </table>
             )}

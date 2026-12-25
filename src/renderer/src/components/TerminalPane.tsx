@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { Plus, X, Terminal as TerminalIcon, Trash2, Columns2, Sparkles } from 'lucide-react'
+import { Plus, X, Terminal as TerminalIcon, Trash2, Columns2, Sparkles, Wand2, Play, CornerDownLeft, Loader2 } from 'lucide-react'
 
 interface TerminalTab {
   id: string
@@ -24,6 +24,12 @@ export const TerminalPane: React.FC<{
   const [activeTabId, setActiveTabId] = useState<string | null>(null)
   const [splitTabId, setSplitTabId] = useState<string | null>(null)
   const [detectedError, setDetectedError] = useState<string | null>(null)
+  const [showAiCmdBar, setShowAiCmdBar] = useState(false)
+  const [aiCmdPrompt, setAiCmdPrompt] = useState('')
+  const [aiCmdResult, setAiCmdResult] = useState('')
+  const [aiCmdLoading, setAiCmdLoading] = useState(false)
+  const [aiCmdError, setAiCmdError] = useState<string | null>(null)
+  const aiCmdInputRef = useRef<HTMLInputElement>(null)
   const recentOutputRef = useRef<string>('')
   const terminalInstances = useRef<Map<string, { term: Terminal; fit: FitAddon }>>(new Map())
 
@@ -193,11 +199,106 @@ export const TerminalPane: React.FC<{
     onFixErrorWithAi?.(context)
   }
 
+  const handleGenerateShellCommand = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const goal = aiCmdPrompt.trim()
+    if (!goal || aiCmdLoading || !window.electronAPI?.aiChatStream) return
+
+    setAiCmdLoading(true)
+    setAiCmdError(null)
+    setAiCmdResult('')
+
+    let provider = 'ollama'
+    let model = 'qwen2.5-coder:7b'
+    try {
+      const locals = await window.electronAPI.detectLocalModels?.()
+      if (locals && locals.length > 0) {
+        provider = locals[0].provider
+        model = locals[0].model
+      } else {
+        const savedProvider = localStorage.getItem('omnidev_last_provider') || 'gemini'
+        const savedModel = localStorage.getItem('omnidev_last_model') || 'gemini-2.5-flash'
+        provider = savedProvider
+        model = savedModel
+      }
+    } catch {
+      // use defaults
+    }
+
+    let raw = ''
+    window.electronAPI.aiChatStream(
+      {
+        provider,
+        model,
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'You are a macOS/Unix zsh command generator. Output ONLY the exact single-line shell command with no markdown, no backticks, and no explanation.'
+          },
+          { role: 'user', content: goal }
+        ]
+      },
+      (chunk) => {
+        raw += chunk
+      },
+      () => {
+        const cleaned = raw
+          .replace(/^```[\w-]*\n?/gm, '')
+          .replace(/```$/gm, '')
+          .trim()
+          .split('\n')[0]
+          .trim()
+        setAiCmdResult(cleaned)
+        setAiCmdLoading(false)
+      },
+      (err) => {
+        setAiCmdError(err || 'Could not generate command. Ensure Ollama or an API key is configured.')
+        setAiCmdLoading(false)
+      }
+    )
+  }
+
+  const handleRunGeneratedCommand = (execute: boolean) => {
+    if (!aiCmdResult || !activeTabId) return
+    window.electronAPI?.terminalWrite(activeTabId, execute ? `${aiCmdResult}\r` : aiCmdResult)
+    setShowAiCmdBar(false)
+    setAiCmdPrompt('')
+    setAiCmdResult('')
+    setAiCmdError(null)
+  }
+
   return (
-    <div className="flex flex-col h-full w-full" style={{ backgroundColor: bgColor }}>
+    <div
+      className="flex flex-col h-full w-full"
+      style={{ backgroundColor: bgColor }}
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault()
+          setShowAiCmdBar((prev) => !prev)
+          setTimeout(() => aiCmdInputRef.current?.focus(), 30)
+        }
+      }}
+    >
       {/* Compact Terminal Action Bar */}
       <div className="flex items-center justify-between px-2.5 h-7 border-b border-white/[0.06] shrink-0 select-none">
         <div className="flex items-center space-x-2">
+          <button
+            onClick={() => {
+              setShowAiCmdBar((prev) => !prev)
+              setTimeout(() => aiCmdInputRef.current?.focus(), 30)
+            }}
+            className={`flex items-center space-x-1 px-2 py-0.5 rounded-[5px] text-[11px] font-medium transition-colors duration-150 ${
+              showAiCmdBar
+                ? 'bg-[#0078d4] text-white'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] text-[#cccccc]'
+            }`}
+            title="AI Shell Command Generator (⌘K)"
+          >
+            <Wand2 className="w-3 h-3" />
+            <span>AI Cmd (⌘K)</span>
+          </button>
           {onFixErrorWithAi && (
             <button
               onClick={handleTriggerFixWithAi}
@@ -248,6 +349,63 @@ export const TerminalPane: React.FC<{
           </button>
         </div>
       </div>
+
+      {/* Inline AI Shell Command Generator Bar (⌘K) */}
+      {showAiCmdBar && (
+        <div className="px-2.5 py-1.5 border-b border-white/[0.08] bg-[#1e1e1e] flex flex-col space-y-1.5 shrink-0">
+          <form onSubmit={handleGenerateShellCommand} className="flex items-center space-x-1.5">
+            <Wand2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <input
+              ref={aiCmdInputRef}
+              value={aiCmdPrompt}
+              onChange={(e) => setAiCmdPrompt(e.target.value)}
+              placeholder="Describe a terminal command (e.g. find files > 10MB, kill port 3000)..."
+              className="flex-1 bg-black/40 border border-white/[0.1] rounded px-2 py-1 text-[11.5px] text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#0078d4]"
+            />
+            <button
+              type="submit"
+              disabled={aiCmdLoading || !aiCmdPrompt.trim()}
+              className="px-2.5 py-1 rounded bg-[#0078d4] hover:bg-[#026ec1] disabled:opacity-40 text-white text-[11px] font-medium flex items-center space-x-1"
+            >
+              {aiCmdLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
+              <span>Generate</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAiCmdBar(false)}
+              className="p-1 text-zinc-500 hover:text-zinc-200 rounded hover:bg-white/[0.06]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </form>
+
+          {aiCmdError && <div className="text-[11px] text-red-400 font-mono">{aiCmdError}</div>}
+
+          {aiCmdResult && (
+            <div className="flex items-center justify-between bg-black/50 border border-emerald-500/30 rounded px-2 py-1">
+              <code className="text-[11.5px] font-mono text-emerald-300 truncate pr-2">$ {aiCmdResult}</code>
+              <div className="flex items-center space-x-1 shrink-0">
+                <button
+                  onClick={() => handleRunGeneratedCommand(false)}
+                  className="px-2 py-0.5 rounded bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 text-[10.5px] flex items-center space-x-1"
+                  title="Insert command without pressing Enter"
+                >
+                  <CornerDownLeft className="w-3 h-3" />
+                  <span>Insert</span>
+                </button>
+                <button
+                  onClick={() => handleRunGeneratedCommand(true)}
+                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-medium flex items-center space-x-1"
+                  title="Execute command immediately"
+                >
+                  <Play className="w-3 h-3" />
+                  <span>Run</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main PTY Area + VS Code Right-Side Multi-Terminal List Sidebar */}
       <div className="flex-1 flex overflow-hidden">
