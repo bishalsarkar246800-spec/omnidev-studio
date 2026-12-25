@@ -68,6 +68,7 @@ import { LanguagePickerModal, LANGUAGE_MODES } from './components/LanguagePicker
 import { NotificationCenter, type AppNotification } from './components/NotificationCenter'
 import { DiffEditorTab } from './components/DiffEditorTab'
 import { RestClientTab } from './components/RestClientTab'
+import { LiquidGlassTabs } from './components/LiquidGlassTabs'
 import {
   createCheckpoint,
   appendCheckpoint,
@@ -1172,10 +1173,10 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* 1. PLATFORM-TAILORED TITLE BAR (macOS 38px Apple Unified Toolbar | Windows 35px Fluent Bar) */}
+      {/* 1. PLATFORM-TAILORED TITLE BAR (macOS 40px Apple Liquid Glass Toolbar | Windows 35px Fluent Bar) */}
       <div
         className={`${isGlassTheme ? 'glass-chrome' : ''} ${
-          isMac ? 'h-[38px] px-3.5 mac-dim-on-blur' : 'h-[35px] px-3'
+          isMac ? 'h-[40px] px-3.5 mac-dim-on-blur' : 'h-[35px] px-3'
         } border-b flex items-center justify-between select-none shrink-0 app-drag`}
         style={{
           backgroundColor: isGlassTheme ? undefined : theme.titleBarBg,
@@ -1280,10 +1281,11 @@ export default function App() {
             </button>
           )}
 
+          <div className={isMac ? 'liquid-glass-group flex items-center space-x-0.5 px-1 py-0.5 rounded-full' : 'flex items-center space-x-1'}>
           <button
             onClick={() => setShowLeftSidebar(!showLeftSidebar)}
-            className={`p-1.5 rounded-[5px] transition-colors ${
-              showLeftSidebar ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+            className={`p-1.5 ${isMac ? 'rounded-full' : 'rounded-[5px]'} transition-colors ${
+              showLeftSidebar ? 'text-zinc-100 hover:bg-white/[0.1]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08]'
             }`}
             title="Toggle Primary Side Bar (⌘B)"
           >
@@ -1291,8 +1293,8 @@ export default function App() {
           </button>
           <button
             onClick={() => setShowTerminal(!showTerminal)}
-            className={`p-1.5 rounded-[5px] transition-colors ${
-              showTerminal ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+            className={`p-1.5 ${isMac ? 'rounded-full' : 'rounded-[5px]'} transition-colors ${
+              showTerminal ? 'text-zinc-100 hover:bg-white/[0.1]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08]'
             }`}
             title="Toggle Panel (⌘J)"
           >
@@ -1300,8 +1302,8 @@ export default function App() {
           </button>
           <button
             onClick={() => setShowRightPane(!showRightPane)}
-            className={`p-1.5 rounded-[5px] transition-colors ${
-              showRightPane ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
+            className={`p-1.5 ${isMac ? 'rounded-full' : 'rounded-[5px]'} transition-colors ${
+              showRightPane ? 'text-zinc-100 hover:bg-white/[0.1]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.08]'
             }`}
             title="Toggle Secondary Side Bar (⌥⌘B)"
           >
@@ -1403,11 +1405,12 @@ export default function App() {
 
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06] rounded-md transition-colors"
+            className={`p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.1] ${isMac ? 'rounded-full' : 'rounded-md'} transition-colors`}
             title="Settings (API Keys & Preferences)"
           >
             <Settings className="w-3.5 h-3.5" />
           </button>
+          </div>
 
           {!isMac && (
             <div className="flex items-center ml-2 pl-2 border-l border-white/[0.08] space-x-0.5">
@@ -1786,25 +1789,39 @@ export default function App() {
                 >
                   {/* Editor Tab Bar (35px VS Code Dark Modern, Rounded Top Tabs) */}
                   <div
-                    className={`${isGlassTheme ? 'glass-chrome' : ''} h-[35px] border-b flex items-end justify-between px-1.5 pt-1 overflow-x-auto no-scrollbar shrink-0`}
+                    className={`${isGlassTheme ? 'glass-chrome' : ''} ${
+                      isMac ? 'h-[38px] items-center px-2 py-1' : 'h-[35px] items-end px-1.5 pt-1'
+                    } border-b flex justify-between overflow-x-auto no-scrollbar shrink-0`}
                     style={{
                       backgroundColor: isGlassTheme ? undefined : theme.tabsBg,
                       borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
                     }}
                   >
-                    <div className="flex items-end space-x-1 h-full">
+                    <div className={`flex ${isMac ? 'items-center space-x-1.5' : 'items-end space-x-1'} h-full`}>
                       {showWelcomeTab && (
                         <div
                           onClick={() => setActiveEditorView('welcome')}
-                          className={`h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors duration-150 ${
-                            activeEditorView === 'welcome'
-                              ? 'text-white font-normal border-x-white/[0.08]'
-                              : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.04]'
-                          }`}
-                          style={{
-                            backgroundColor: activeEditorView === 'welcome' ? theme.editorBg : 'transparent',
-                            borderTopColor: activeEditorView === 'welcome' ? theme.accentColor : 'transparent'
-                          }}
+                          className={
+                            isMac
+                              ? `mac-glass-tab h-[26px] flex items-center space-x-2 px-3 text-[12px] cursor-pointer ${
+                                  activeEditorView === 'welcome'
+                                    ? 'mac-glass-tab-active font-medium'
+                                    : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.06]'
+                                }`
+                              : `h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors duration-150 ${
+                                  activeEditorView === 'welcome'
+                                    ? 'text-white font-normal border-x-white/[0.08]'
+                                    : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.04]'
+                                }`
+                          }
+                          style={
+                            isMac
+                              ? undefined
+                              : {
+                                  backgroundColor: activeEditorView === 'welcome' ? theme.editorBg : 'transparent',
+                                  borderTopColor: activeEditorView === 'welcome' ? theme.accentColor : 'transparent'
+                                }
+                          }
                         >
                           <FileText className="w-3.5 h-3.5 text-[#858585] shrink-0" strokeWidth={1.6} />
                           <span>Start</span>
@@ -2048,15 +2065,27 @@ export default function App() {
                               e.preventDefault()
                               setTabCtxMenu({ x: e.clientX, y: e.clientY, tabPath })
                             }}
-                            className={`group h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors duration-150 ${
-                              isActiveTab
-                                ? 'text-white font-normal border-x-white/[0.08]'
-                                : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.04]'
-                            }`}
-                            style={{
-                              backgroundColor: isActiveTab ? theme.editorBg : 'transparent',
-                              borderTopColor: isActiveTab ? theme.accentColor : 'transparent'
-                            }}
+                            className={
+                              isMac
+                                ? `group mac-glass-tab h-[26px] flex items-center space-x-2 px-3 text-[12px] cursor-pointer ${
+                                    isActiveTab
+                                      ? 'mac-glass-tab-active font-medium'
+                                      : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.06]'
+                                  }`
+                                : `group h-full flex items-center space-x-2 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors duration-150 ${
+                                    isActiveTab
+                                      ? 'text-white font-normal border-x-white/[0.08]'
+                                      : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.04]'
+                                  }`
+                            }
+                            style={
+                              isMac
+                                ? undefined
+                                : {
+                                    backgroundColor: isActiveTab ? theme.editorBg : 'transparent',
+                                    borderTopColor: isActiveTab ? theme.accentColor : 'transparent'
+                                  }
+                            }
                             title="Drag to reorder · Double-click to Pin/Unpin"
                           >
                             {isPinned && <Pin className="w-3 h-3 text-[#3794ff] shrink-0" />}
@@ -2381,29 +2410,17 @@ export default function App() {
                       }}
                     >
                       {isMac ? (
-                        <div className="mac-segmented w-full grid grid-cols-3">
-                          {(
-                            [
-                              { id: 'web_ai', label: 'Web AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
-                              { id: 'chat', label: 'Agent', title: 'Local & API AI Agent Chat' },
-                              { id: 'preview', label: 'Preview', title: 'Live Localhost Preview' }
-                            ] as const
-                          ).map((tab) => {
-                            const active = rightTab === tab.id
-                            return (
-                              <button
-                                key={tab.id}
-                                onClick={() => setRightTab(tab.id)}
-                                title={tab.title}
-                                className={`mac-segmented-btn text-center ${
-                                  active ? 'mac-segmented-btn-active' : ''
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            )
-                          })}
-                        </div>
+                        <LiquidGlassTabs
+                          fullWidth
+                          size="sm"
+                          activeId={rightTab}
+                          onSelect={(id) => setRightTab(id)}
+                          items={[
+                            { id: 'web_ai', label: 'Web AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
+                            { id: 'chat', label: 'Agent', title: 'Local & API AI Agent Chat' },
+                            { id: 'preview', label: 'Preview', title: 'Live Localhost Preview' }
+                          ]}
+                        />
                       ) : (
                         <div className="flex items-center space-x-4 h-full">
                           {(

@@ -30,6 +30,7 @@ import type { FileNode } from './FileTree'
 import type { GitStatusData } from './GitLensPanel'
 import type { AiCheckpoint } from '../services/checkpoints'
 import { parseAutonomousActions, AUTONOMOUS_AGENT_SYSTEM_ADDON } from '../services/localAgent'
+import { LiquidGlassTabs } from './LiquidGlassTabs'
 
 type AgentMode = 'code' | 'architect' | 'ask' | 'debug'
 
@@ -548,26 +549,18 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
           </div>
         </div>
 
-        {/* Agent Mode Selector (Code | Architect | Debug | Ask) */}
-        <div className="grid grid-cols-4 gap-1 bg-black/30 p-0.5 rounded-lg border border-white/[0.06]">
-          {(['code', 'architect', 'debug', 'ask'] as AgentMode[]).map((m) => {
-            const active = mode === m
-            return (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`flex items-center justify-center space-x-1 py-1 rounded-md text-[10.5px] font-medium transition-colors ${
-                  active
-                    ? 'bg-[#0078d4]/25 text-white border border-[#0078d4]/50'
-                    : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
-                }`}
-              >
-                <span className={MODE_META[m].color}>{MODE_META[m].icon}</span>
-                <span>{MODE_META[m].label}</span>
-              </button>
-            )
-          })}
-        </div>
+        {/* Agent Mode Selector (Apple Liquid Glass Sliding Pill) */}
+        <LiquidGlassTabs
+          fullWidth
+          size="xs"
+          activeId={mode}
+          onSelect={(m) => setMode(m)}
+          items={(['code', 'architect', 'debug', 'ask'] as AgentMode[]).map((m) => ({
+            id: m,
+            label: MODE_META[m].label,
+            icon: <span className={MODE_META[m].color}>{MODE_META[m].icon}</span>
+          }))}
+        />
 
         {/* Provider & Model Picker */}
         <div className="flex items-center space-x-1.5">

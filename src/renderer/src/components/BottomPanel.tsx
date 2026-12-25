@@ -1,6 +1,7 @@
 import React from 'react'
 import { AlertCircle, AlertTriangle, Trash2, ExternalLink, X, Radio, ChevronUp, ChevronDown } from 'lucide-react'
 import { TerminalPane } from './TerminalPane'
+import { LiquidGlassTabs } from './LiquidGlassTabs'
 
 export interface DiagnosticItem {
   filePath: string
@@ -64,13 +65,17 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   ])
   const errorCount = problems.filter((p) => p.severity === 'error').length
   const warningCount = problems.filter((p) => p.severity === 'warning').length
+  const isMac =
+    (window.electronAPI?.platform ||
+      (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
+    'darwin'
 
-  const tabs: { id: BottomPanelTab; label: string; badge?: number }[] = [
-    { id: 'problems', label: 'PROBLEMS', badge: problems.length },
-    { id: 'output', label: 'OUTPUT' },
-    { id: 'debug_console', label: 'DEBUG CONSOLE' },
-    { id: 'terminal', label: 'TERMINAL' },
-    { id: 'ports', label: 'PORTS', badge: detectedPorts.length }
+  const tabs: { id: BottomPanelTab; label: string; macLabel: string; badge?: number }[] = [
+    { id: 'problems', label: 'PROBLEMS', macLabel: 'Problems', badge: problems.length },
+    { id: 'output', label: 'OUTPUT', macLabel: 'Output' },
+    { id: 'debug_console', label: 'DEBUG CONSOLE', macLabel: 'Debug' },
+    { id: 'terminal', label: 'TERMINAL', macLabel: 'Terminal' },
+    { id: 'ports', label: 'PORTS', macLabel: 'Ports', badge: detectedPorts.length }
   ]
 
   const handleEvalDebug = (e: React.FormEvent) => {
@@ -95,44 +100,58 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
 
   return (
     <div className="h-full w-full flex flex-col overflow-hidden" style={{ backgroundColor: bgColor }}>
-      {/* VS Code Bottom Panel Tab Strip */}
+      {/* Bottom Panel Tab Strip (Apple Liquid Glass Sliding Pill on macOS | Underline Tabs on Windows) */}
       <div
-        className="h-8 border-b px-3 flex items-center justify-between shrink-0 select-none"
+        className={`${isMac ? 'h-9 px-2.5' : 'h-8 px-3'} border-b flex items-center justify-between shrink-0 select-none`}
         style={{ backgroundColor: tabsBg, borderColor }}
       >
-        <div className="flex items-center space-x-4 h-full">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                onClick={() => onSelectTab(tab.id)}
-                className={`relative h-full flex items-center space-x-1.5 text-[11px] tracking-wide font-medium transition-colors ${
-                  isActive ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span
-                    className={`px-1.5 py-0 rounded-full text-[9.5px] font-mono ${
-                      tab.id === 'problems' && errorCount > 0
-                        ? 'bg-red-500/25 text-red-300'
-                        : 'bg-white/[0.1] text-zinc-300'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-                {isActive && (
-                  <span
-                    className="absolute bottom-0 left-0 right-0 h-[1.5px]"
-                    style={{ backgroundColor: accentColor }}
-                  />
-                )}
-              </button>
-            )
-          })}
-        </div>
+        {isMac ? (
+          <LiquidGlassTabs
+            size="xs"
+            activeId={activeTab}
+            onSelect={onSelectTab}
+            items={tabs.map((tab) => ({
+              id: tab.id,
+              label: tab.macLabel,
+              badge: tab.badge,
+              badgeVariant: tab.id === 'problems' && errorCount > 0 ? 'error' : 'default'
+            }))}
+          />
+        ) : (
+          <div className="flex items-center space-x-4 h-full">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => onSelectTab(tab.id)}
+                  className={`relative h-full flex items-center space-x-1.5 text-[11px] tracking-wide font-medium transition-colors ${
+                    isActive ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {typeof tab.badge === 'number' && tab.badge > 0 && (
+                    <span
+                      className={`px-1.5 py-0 rounded-full text-[9.5px] font-mono ${
+                        tab.id === 'problems' && errorCount > 0
+                          ? 'bg-red-500/25 text-red-300'
+                          : 'bg-white/[0.1] text-zinc-300'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                  {isActive && (
+                    <span
+                      className="absolute bottom-0 left-0 right-0 h-[1.5px]"
+                      style={{ backgroundColor: accentColor }}
+                    />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         <div className="flex items-center space-x-1">
           {activeTab === 'output' && (

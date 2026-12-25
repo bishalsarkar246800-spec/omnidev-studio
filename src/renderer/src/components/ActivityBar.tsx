@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   Files,
   Search,
@@ -65,6 +65,15 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   onClickSettings
 }) => {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
+  const navContainerRef = useRef<HTMLDivElement>(null)
+  const navItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const [glassIndicator, setGlassIndicator] = useState<{
+    x: number
+    y: number
+    w: number
+    h: number
+    visible: boolean
+  }>({ x: 0, y: 0, w: 0, h: 0, visible: false })
   const isTop = location === 'top'
   const isGlassTheme = theme.id === 'vscode-dark-modern'
   const isMac =
@@ -72,6 +81,26 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
       (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
     'darwin'
   const activeAccent = isMac && isGlassTheme ? '#0A84FF' : theme.accentColor
+
+  useLayoutEffect(() => {
+    const container = navContainerRef.current
+    const activeBtn = showLeftSidebar ? navItemRefs.current.get(activeActivity) : undefined
+    if (!isMac || !container || !activeBtn) {
+      setGlassIndicator((prev) => ({ ...prev, visible: false }))
+      return
+    }
+    const cRect = container.getBoundingClientRect()
+    const bRect = activeBtn.getBoundingClientRect()
+    const padX = isTop ? 3 : 5
+    const padY = isTop ? 1 : 5
+    setGlassIndicator({
+      x: bRect.left - cRect.left + padX,
+      y: bRect.top - cRect.top + padY,
+      w: bRect.width - padX * 2,
+      h: bRect.height - padY * 2,
+      visible: true
+    })
+  }, [activeActivity, showLeftSidebar, location, isMac, isTop])
 
   useEffect(() => {
     if (!ctxMenu) return
@@ -108,14 +137,29 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
         }}
       >
-        {/* Primary Activity Icons */}
+        {/* Primary Activity Icons with Spring-Sliding Liquid Glass Capsule on macOS */}
         <div
-          className={
+          ref={navContainerRef}
+          className={`relative ${
             isTop
               ? 'flex flex-row items-center space-x-1 h-full'
               : 'flex flex-col w-full items-center space-y-0.5'
-          }
+          }`}
         >
+          {isMac && glassIndicator.visible && (
+            <div
+              aria-hidden="true"
+              className="liquid-glass-pill pointer-events-none absolute top-0 left-0 rounded-[11px]"
+              style={{
+                transform: `translate3d(${glassIndicator.x}px, ${glassIndicator.y}px, 0)`,
+                width: `${glassIndicator.w}px`,
+                height: `${glassIndicator.h}px`,
+                transition:
+                  'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), width 300ms cubic-bezier(0.22, 1, 0.36, 1), height 300ms cubic-bezier(0.22, 1, 0.36, 1)'
+              }}
+            />
+          )}
+
           {ACTIVITY_ITEMS.map(({ id, title, Icon }) => {
             const isActive = activeActivity === id && showLeftSidebar
             const badgeCount =
@@ -128,14 +172,18 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             return (
               <button
                 key={id}
+                ref={(el) => {
+                  if (el) navItemRefs.current.set(id, el)
+                  else navItemRefs.current.delete(id)
+                }}
                 onClick={() => onSelectActivity(id)}
                 title={`${title} (Right-click to move bar)`}
-                className={`relative flex items-center justify-center transition-all duration-150 ${
+                className={`relative z-10 flex items-center justify-center transition-colors duration-200 ${
                   isTop ? 'w-[36px] h-[30px]' : 'w-12 h-12'
-                } ${isActive ? 'text-white' : 'text-[#868686] hover:text-white'}`}
+                } ${isActive ? 'text-white' : 'text-[#8e8e93] hover:text-white'}`}
               >
-                {/* Rounded 3px Accent Pill Bar on Active Edge */}
-                {isActive && (
+                {/* VS Code Edge Bar (Windows only — macOS uses the Liquid Glass sliding capsule) */}
+                {isActive && !isMac && (
                   <span
                     className={`absolute rounded-full ${
                       isTop
@@ -148,18 +196,18 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                   />
                 )}
 
-                {/* Rounded Hover / Active Surface (Apple Squircle on macOS) */}
+                {/* Hover / Active Surface */}
                 <span
                   className={`flex items-center justify-center ${
-                    isMac ? 'rounded-[10px]' : 'rounded-[7px]'
+                    isMac ? 'rounded-[11px]' : 'rounded-[7px]'
                   } transition-all duration-150 ${
                     isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[38px]'
                   } ${
                     isActive
                       ? isMac
-                        ? 'bg-white/[0.13] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                        ? 'bg-transparent'
                         : 'bg-white/[0.11]'
-                      : 'hover:bg-white/[0.08]'
+                      : 'hover:bg-white/[0.07]'
                   }`}
                 >
                   <Icon className={iconClass} strokeWidth={1.75} />
