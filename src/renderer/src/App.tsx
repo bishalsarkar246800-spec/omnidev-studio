@@ -285,6 +285,20 @@ export default function App() {
     return localStorage.getItem('omnidev_sandbox_enabled') === 'true'
   })
   const [liveServerActive, setLiveServerActive] = useState(false)
+  const isMac =
+    (window.electronAPI?.platform ||
+      (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
+    'darwin'
+
+  useEffect(() => {
+    document.documentElement.dataset.platform = isMac ? 'darwin' : 'win32'
+    const unsub = window.electronAPI?.onWindowFocusChange?.((focused) => {
+      document.documentElement.classList.toggle('window-blurred', !focused)
+    })
+    return () => {
+      unsub?.()
+    }
+  }, [isMac])
 
   const handleToggleIndentation = () => {
     setEditorPrefs((prev) => {
@@ -1158,59 +1172,78 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR (35px, Glassmorphic) */}
+      {/* 1. PLATFORM-TAILORED TITLE BAR (macOS 38px Apple Unified Toolbar | Windows 35px Fluent Bar) */}
       <div
-        className={`${isGlassTheme ? 'glass-chrome' : ''} h-[35px] border-b flex items-center justify-between px-3 select-none shrink-0 app-drag`}
+        className={`${isGlassTheme ? 'glass-chrome' : ''} ${
+          isMac ? 'h-[38px] px-3.5 mac-dim-on-blur' : 'h-[35px] px-3'
+        } border-b flex items-center justify-between select-none shrink-0 app-drag`}
         style={{
           backgroundColor: isGlassTheme ? undefined : theme.titleBarBg,
           borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
         }}
       >
-        {/* Left: macOS traffic-light clearance */}
-        <div className="flex items-center space-x-1 app-no-drag ml-16 w-20 shrink-0" />
+        {/* Left: macOS Traffic-Light Clearance vs Windows App Brand */}
+        {isMac ? (
+          <div className="flex items-center space-x-2 app-no-drag ml-[70px] w-24 shrink-0" />
+        ) : (
+          <div className="flex items-center space-x-2 app-no-drag w-32 shrink-0 text-[12px] font-medium text-zinc-300">
+            <Code2 className="w-3.5 h-3.5 text-[#0078d4]" />
+            <span className="truncate">OmniDev</span>
+          </div>
+        )}
 
-        {/* Center: Navigation Arrows + Authentic VS Code Command Center (38% width) */}
+        {/* Center: Navigation Arrows + Apple Spotlight Pill (macOS) / Command Center (Windows) */}
         <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
           <button
             onClick={() => handleNavigateTabs(-1)}
-            className="p-1 rounded-[6px] text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
+            className={`p-1 ${isMac ? 'rounded-[7px]' : 'rounded-[5px]'} text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0`}
             title="Go Back"
           >
-            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
+            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.7} />
           </button>
           <button
             onClick={() => handleNavigateTabs(1)}
-            className="p-1 rounded-[6px] text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
+            className={`p-1 ${isMac ? 'rounded-[7px]' : 'rounded-[5px]'} text-[#8e8e93] hover:text-white hover:bg-white/[0.08] transition-colors duration-150 shrink-0`}
             title="Go Forward"
           >
-            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.7} />
           </button>
           <button
             onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-            className="flex-1 h-[26px] flex items-center justify-between px-3.5 rounded-full bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
+            className={
+              isMac
+                ? 'mac-spotlight-pill flex-1 h-[26px] flex items-center justify-between px-3 rounded-[9px] text-[12px] text-[#e5e5e7] group'
+                : 'flex-1 h-[25px] flex items-center justify-between px-3 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group'
+            }
             title="Search files or run commands (⌘P)"
           >
             <div className="flex items-center space-x-2 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[#858585] group-hover:text-[#cccccc] shrink-0" />
-              <span className="truncate text-[#cccccc]">
-                {projectPath ? projectPath.split('/').pop() : 'Search'}
+              <Search className="w-3.5 h-3.5 text-[#8e8e93] group-hover:text-white shrink-0" />
+              <span className="truncate font-normal tracking-[-0.005em]">
+                {projectPath ? projectPath.split('/').pop() : isMac ? 'Search Workspace' : 'Search'}
               </span>
             </div>
-            <span className="text-[10px] font-mono text-[#858585] shrink-0">⌘P</span>
+            <span className={isMac ? 'mac-kbd font-mono shrink-0' : 'text-[10px] font-mono text-[#858585] shrink-0'}>
+              {isMac ? '⌘P' : 'Ctrl+P'}
+            </span>
           </button>
           <button
             onClick={() => {
               setShowRightPane(true)
               setRightTab('chat')
             }}
-            className="h-[25px] px-2 rounded-[8px] bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center"
+            className={
+              isMac
+                ? 'mac-spotlight-pill h-[26px] px-2.5 rounded-[8px] text-[#aeaeb2] hover:text-white shrink-0 flex items-center'
+                : 'h-[25px] px-2 rounded-[6px] bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center'
+            }
             title="Open AI Agent Chat"
           >
             <Code2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Right: Update Pill (when available) + 4 Crisp VS Code Layout Controls */}
+        {/* Right: Update Pill + Layout Controls (+ Native Windows Window Buttons on win32) */}
         <div className="flex items-center space-x-1 app-no-drag shrink-0">
           {(updateState.status === 'available' ||
             updateState.status === 'downloading' ||
@@ -1219,9 +1252,13 @@ export default function App() {
             <button
               onClick={handleDownloadAndApplyUpdate}
               disabled={updateState.status === 'downloading' || updateState.status === 'extracting'}
-              className={`flex items-center space-x-1.5 px-2.5 py-0.5 mr-1 rounded-[5px] text-[11px] font-medium border transition-colors ${
+              className={`flex items-center space-x-1.5 px-2.5 py-0.5 mr-1 ${
+                isMac ? 'rounded-full' : 'rounded-[5px]'
+              } text-[11px] font-medium border transition-colors ${
                 updateState.status === 'ready'
                   ? 'bg-emerald-600/90 hover:bg-emerald-500 text-white border-emerald-400/30'
+                  : isMac
+                  ? 'bg-[#0A84FF] hover:bg-[#1a8eff] text-white border-white/20'
                   : 'bg-[#0078d4] hover:bg-[#1084d8] text-white border-sky-400/30'
               } disabled:opacity-75`}
               title={updateState.message || `Update to v${updateState.latestVersion}`}
@@ -1238,7 +1275,7 @@ export default function App() {
                   ? `Updating ${updateState.percent}%`
                   : updateState.status === 'extracting'
                   ? 'Installing...'
-                  : `Download Update (v${updateState.latestVersion})`}
+                  : `Update v${updateState.latestVersion}`}
               </span>
             </button>
           )}
@@ -1371,6 +1408,32 @@ export default function App() {
           >
             <Settings className="w-3.5 h-3.5" />
           </button>
+
+          {!isMac && (
+            <div className="flex items-center ml-2 pl-2 border-l border-white/[0.08] space-x-0.5">
+              <button
+                onClick={() => window.electronAPI?.minimize()}
+                className="w-7 h-6 flex items-center justify-center rounded hover:bg-white/[0.08] text-zinc-400 hover:text-white text-xs"
+                title="Minimize"
+              >
+                &#8722;
+              </button>
+              <button
+                onClick={() => window.electronAPI?.maximize()}
+                className="w-7 h-6 flex items-center justify-center rounded hover:bg-white/[0.08] text-zinc-400 hover:text-white text-[11px]"
+                title="Maximize"
+              >
+                &#9633;
+              </button>
+              <button
+                onClick={() => window.electronAPI?.close()}
+                className="w-7 h-6 flex items-center justify-center rounded hover:bg-red-600 text-zinc-400 hover:text-white text-xs"
+                title="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -2307,40 +2370,71 @@ export default function App() {
                     className={`${isGlassTheme ? 'glass-sidebar' : ''} bento-card h-full flex flex-col shrink-0`}
                     style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
-                    {/* Clean VS Code Flat Underline Panel Tabs (Zero Boxy Pill Clutter) */}
+                    {/* Right Panel Header: Apple Segmented Control on macOS | Flat Underline Tabs on Windows */}
                     <div
-                      className="h-[35px] border-b flex items-center justify-between px-3 shrink-0 select-none"
-                      style={{ backgroundColor: isGlassTheme ? 'rgba(24,24,24,0.72)' : theme.titleBarBg, borderColor: 'rgba(255,255,255,0.08)' }}
+                      className={`${
+                        isMac ? 'h-[38px] px-3' : 'h-[35px] px-3'
+                      } border-b flex items-center justify-between shrink-0 select-none`}
+                      style={{
+                        backgroundColor: isGlassTheme ? (isMac ? 'rgba(28,28,30,0.55)' : 'rgba(24,24,24,0.85)') : theme.titleBarBg,
+                        borderColor: 'rgba(255,255,255,0.08)'
+                      }}
                     >
-                      <div className="flex items-center space-x-4 h-full">
-                        {(
-                          [
-                            { id: 'web_ai', label: 'WEB AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
-                            { id: 'chat', label: 'AGENT', title: 'Local & API AI Agent Chat' },
-                            { id: 'preview', label: 'PREVIEW', title: 'Live Localhost Preview' }
-                          ] as const
-                        ).map((tab) => {
-                          const active = rightTab === tab.id
-                          return (
-                            <button
-                              key={tab.id}
-                              onClick={() => setRightTab(tab.id)}
-                              title={tab.title}
-                              className={`h-full relative flex items-center text-[11px] font-medium tracking-wide transition-colors ${
-                                active ? 'text-white' : 'text-[#858585] hover:text-[#cccccc]'
-                              }`}
-                            >
-                              <span>{tab.label}</span>
-                              {active && (
-                                <span
-                                  className="absolute bottom-0 left-0 right-0 h-[1.5px] rounded-full"
-                                  style={{ backgroundColor: theme.accentColor }}
-                                />
-                              )}
-                            </button>
-                          )
-                        })}
-                      </div>
+                      {isMac ? (
+                        <div className="mac-segmented w-full grid grid-cols-3">
+                          {(
+                            [
+                              { id: 'web_ai', label: 'Web AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
+                              { id: 'chat', label: 'Agent', title: 'Local & API AI Agent Chat' },
+                              { id: 'preview', label: 'Preview', title: 'Live Localhost Preview' }
+                            ] as const
+                          ).map((tab) => {
+                            const active = rightTab === tab.id
+                            return (
+                              <button
+                                key={tab.id}
+                                onClick={() => setRightTab(tab.id)}
+                                title={tab.title}
+                                className={`mac-segmented-btn text-center ${
+                                  active ? 'mac-segmented-btn-active' : ''
+                                }`}
+                              >
+                                {tab.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      ) : (
+                        <div className="flex items-center space-x-4 h-full">
+                          {(
+                            [
+                              { id: 'web_ai', label: 'WEB AI', title: 'Embedded Web AI (Gemini, ChatGPT, Claude)' },
+                              { id: 'chat', label: 'AGENT', title: 'Local & API AI Agent Chat' },
+                              { id: 'preview', label: 'PREVIEW', title: 'Live Localhost Preview' }
+                            ] as const
+                          ).map((tab) => {
+                            const active = rightTab === tab.id
+                            return (
+                              <button
+                                key={tab.id}
+                                onClick={() => setRightTab(tab.id)}
+                                title={tab.title}
+                                className={`h-full relative flex items-center text-[11px] font-medium tracking-wide transition-colors ${
+                                  active ? 'text-white' : 'text-[#858585] hover:text-[#cccccc]'
+                                }`}
+                              >
+                                <span>{tab.label}</span>
+                                {active && (
+                                  <span
+                                    className="absolute bottom-0 left-0 right-0 h-[1.5px] rounded-full"
+                                    style={{ backgroundColor: theme.accentColor }}
+                                  />
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* Right Content */}

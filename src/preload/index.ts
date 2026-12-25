@@ -35,11 +35,13 @@ export interface VSCodeExtensionItem {
 }
 
 export interface ElectronAPI {
-  // Window controls
+  // Platform & Window controls
+  platform: NodeJS.Platform
   minimize: () => void
   maximize: () => void
   close: () => void
   newWindow: () => void
+  onWindowFocusChange: (callback: (focused: boolean) => void) => () => void
 
   // File System Operations
   openFolderDialog: () => Promise<string | null>
@@ -300,10 +302,16 @@ export interface ElectronAPI {
 }
 
 const api: ElectronAPI = {
+  platform: process.platform,
   minimize: () => ipcRenderer.send('window:minimize'),
   maximize: () => ipcRenderer.send('window:maximize'),
   close: () => ipcRenderer.send('window:close'),
   newWindow: () => ipcRenderer.send('window:new'),
+  onWindowFocusChange: (callback) => {
+    const handler = (_event: any, focused: boolean) => callback(focused)
+    ipcRenderer.on('window:focusChange', handler)
+    return () => ipcRenderer.removeListener('window:focusChange', handler)
+  },
 
   openFolderDialog: () => ipcRenderer.invoke('fs:openFolderDialog'),
   openFileDialog: () => ipcRenderer.invoke('fs:openFileDialog'),

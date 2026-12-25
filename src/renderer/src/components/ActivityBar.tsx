@@ -67,6 +67,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null)
   const isTop = location === 'top'
   const isGlassTheme = theme.id === 'vscode-dark-modern'
+  const isMac =
+    (window.electronAPI?.platform ||
+      (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
+    'darwin'
+  const activeAccent = isMac && isGlassTheme ? '#0A84FF' : theme.accentColor
 
   useEffect(() => {
     if (!ctxMenu) return
@@ -93,7 +98,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
       <aside
         aria-label="Activity Bar"
         onContextMenu={handleContextMenu}
-        className={`${isGlassTheme ? 'glass-chrome' : ''} shrink-0 select-none z-20 flex justify-between items-center ${
+        className={`${isGlassTheme ? 'glass-chrome' : ''} ${isMac ? 'mac-dim-on-blur' : ''} shrink-0 select-none z-20 flex justify-between items-center ${
           isTop
             ? 'h-[36px] w-full flex-row px-2 border-b'
             : `w-12 flex-col py-1.5 ${location === 'right' ? 'border-l' : 'border-r'}`
@@ -139,17 +144,21 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                         ? 'right-0 top-2.5 bottom-2.5 w-[3px]'
                         : 'left-0 top-2.5 bottom-2.5 w-[3px]'
                     }`}
-                    style={{ backgroundColor: theme.accentColor }}
+                    style={{ backgroundColor: activeAccent }}
                   />
                 )}
 
-                {/* Rounded 8px Hover / Active Surface */}
+                {/* Rounded Hover / Active Surface (Apple Squircle on macOS) */}
                 <span
-                  className={`flex items-center justify-center rounded-[8px] transition-colors duration-150 ${
+                  className={`flex items-center justify-center ${
+                    isMac ? 'rounded-[10px]' : 'rounded-[7px]'
+                  } transition-all duration-150 ${
                     isTop ? 'w-[30px] h-[28px]' : 'w-[38px] h-[38px]'
                   } ${
                     isActive
-                      ? 'bg-white/[0.11]'
+                      ? isMac
+                        ? 'bg-white/[0.13] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                        : 'bg-white/[0.11]'
                       : 'hover:bg-white/[0.08]'
                   }`}
                 >
@@ -157,7 +166,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 </span>
 
                 {badgeCount > 0 && (
-                  <span className="absolute bottom-1 right-1 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums bg-[#0078d4] text-white leading-none shadow-sm">
+                  <span
+                    className={`absolute bottom-1 right-1 min-w-[16px] h-[16px] px-1 flex items-center justify-center rounded-full text-[10px] font-semibold tabular-nums ${
+                      isMac ? 'bg-[#0A84FF]' : 'bg-[#0078d4]'
+                    } text-white leading-none shadow-sm`}
+                  >
                     {badgeCount > 99 ? '99+' : badgeCount}
                   </span>
                 )}

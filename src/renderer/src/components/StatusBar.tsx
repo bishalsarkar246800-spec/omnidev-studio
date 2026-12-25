@@ -101,11 +101,17 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
   const livePort = liveServerUrl ? liveServerUrl.split(':').pop()?.replace(/\/.*$/, '') : null
   const isGlassTheme = theme.id === 'vscode-dark-modern'
+  const isMac =
+    (window.electronAPI?.platform ||
+      (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
+    'darwin'
 
   return (
     <footer
       aria-label="Status Bar"
-      className={`${isGlassTheme ? 'glass-chrome' : ''} h-[24px] border-t flex items-center justify-between text-[12px] leading-none select-none shrink-0 text-[#cccccc] tabular-nums overflow-hidden px-1`}
+      className={`${isGlassTheme ? 'glass-chrome' : ''} ${
+        isMac ? 'h-[26px] px-2 mac-dim-on-blur' : 'h-[24px] px-1'
+      } border-t flex items-center justify-between text-[11.5px] leading-none select-none shrink-0 text-[#d1d1d6] tabular-nums overflow-hidden`}
       style={{
         backgroundColor: isGlassTheme ? undefined : theme.statusBarBg,
         borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
@@ -116,7 +122,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         {/* Remote / Workspace Indicator Pill */}
         <button
           onClick={onClickRemoteIndicator}
-          className="h-[18px] px-2.5 rounded-[4px] flex items-center space-x-1.5 bg-[#0078d4] hover:bg-[#026ec1] text-white font-medium transition-colors duration-150 shrink-0"
+          className={`h-[18px] px-2.5 ${
+            isMac
+              ? 'rounded-[6px] bg-[#0A84FF] hover:bg-[#1a8eff] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
+              : 'rounded-[4px] bg-[#0078d4] hover:bg-[#026ec1]'
+          } flex items-center space-x-1.5 text-white font-medium transition-colors duration-150 shrink-0`}
           title="OmniDev Workspace — Open Start Page"
         >
           <span className="font-mono text-[11px] tracking-tighter font-semibold">&gt;&lt;</span>

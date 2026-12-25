@@ -69,12 +69,13 @@ function createWindow(): BrowserWindow {
     minHeight: 700,
     show: false,
     autoHideMenuBar: true,
-    titleBarStyle: 'hiddenInset',
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(isMac ? { trafficLightPosition: { x: 14, y: 12 } } : {}),
     backgroundColor: isMac ? '#00000000' : '#181818',
     ...(isMac
       ? {
           vibrancy: 'under-window' as const,
-          visualEffectState: 'active' as const
+          visualEffectState: 'followWindow' as const
         }
       : {}),
     webPreferences: {
@@ -91,6 +92,15 @@ function createWindow(): BrowserWindow {
 
   win.on('focus', () => {
     mainWindow = win
+    if (!win.isDestroyed()) {
+      win.webContents.send('window:focusChange', true)
+    }
+  })
+
+  win.on('blur', () => {
+    if (!win.isDestroyed()) {
+      win.webContents.send('window:focusChange', false)
+    }
   })
 
   win.on('closed', () => {
