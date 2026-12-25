@@ -2022,27 +2022,6 @@ function execFileAsync(file: string, args: string[], timeoutMs = 12000): Promise
   })
 }
 
-async function getRemoteContentLength(urlStr: string): Promise<number> {
-  if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
-    try {
-      const headers = await execFileAsync(
-        '/usr/bin/curl',
-        ['-sIL', '--ipv4', '--connect-timeout', '8', '--max-time', '12', urlStr],
-        13000
-      )
-      const matches = headers.match(/^content-length:\s*(\d+)/gim)
-      if (matches && matches.length > 0) {
-        const numMatch = matches[matches.length - 1].match(/(\d+)/)
-        const val = numMatch ? parseInt(numMatch[1], 10) : 0
-        if (val > 0) return val
-      }
-    } catch {
-      // fallback to 0
-    }
-  }
-  return 0
-}
-
 async function downloadViaCurl(
   urlStr: string,
   destPath: string,
@@ -2051,22 +2030,19 @@ async function downloadViaCurl(
   if (!isTrustedUpdateUrl(urlStr)) {
     throw new Error('Blocked untrusted update download origin.')
   }
-  const totalBytes = await getRemoteContentLength(urlStr)
   return new Promise((resolve, reject) => {
-    let maxPct = 0
+    let maxPct = 5
     let lastBytes = 0
     let lastTime = Date.now()
+    onProgress(5, 'Connecting...')
 
     const curl = spawn('/usr/bin/curl', [
       '-fLsS',
-      '--ipv4',
-      '-C', '-',
-      '--retry', '5',
+      '--http1.1',
+      '--retry', '2',
       '--retry-delay', '1',
-      '--retry-all-errors',
-      '--connect-timeout', '15',
-      '--speed-limit', '10240',
-      '--speed-time', '15',
+      '--connect-timeout', '8',
+      '--max-time', '45',
       '-o', destPath,
       urlStr
     ])
@@ -2076,31 +2052,22 @@ async function downloadViaCurl(
       errTail = (errTail + chunk.toString('utf8')).slice(-400)
     })
 
-    // Poll real bytes written to disk — 100% monotonic, never glitches backwards (e.g. 13% -> 10%)
     const pollTimer = setInterval(() => {
       try {
         if (!fs.existsSync(destPath)) return
         const currentBytes = fs.statSync(destPath).size
         const now = Date.now()
-        const dtSec = Math.max(0.2, (now - lastTime) / 1000)
+        const dtSec = Math.max(0.15, (now - lastTime) / 1000)
         const speedMBs = Math.max(0, (currentBytes - lastBytes) / (1024 * 1024) / dtSec)
         lastBytes = currentBytes
         lastTime = now
-
         const mbDone = (currentBytes / (1024 * 1024)).toFixed(2)
-        if (totalBytes > 0) {
-          const rawPct = Math.min(99, Math.floor((currentBytes * 100) / totalBytes))
-          if (rawPct > maxPct) maxPct = rawPct
-          const mbTotal = (totalBytes / (1024 * 1024)).toFixed(2)
-          onProgress(maxPct, `${mbDone}/${mbTotal} MB · ${speedMBs.toFixed(1)} MB/s`)
-        } else {
-          if (maxPct < 95) maxPct = Math.min(95, maxPct + 2)
-          onProgress(maxPct, `${mbDone} MB · ${speedMBs.toFixed(1)} MB/s`)
-        }
+        if (maxPct < 95) maxPct = Math.min(95, maxPct + 4)
+        onProgress(maxPct, `${mbDone} MB · ${speedMBs.toFixed(1)} MB/s`)
       } catch {
         // ignore transient stat race
       }
-    }, 250)
+    }, 150)
 
     const cleanup = () => clearInterval(pollTimer)
     curl.on('error', (err) => {
@@ -2109,8 +2076,8 @@ async function downloadViaCurl(
     })
     curl.on('close', (code) => {
       cleanup()
-      if (code === 0 && fs.existsSync(destPath)) {
-        onProgress(100)
+      if (code === 0 && fs.existsSync(destPath) && fs.statSync(destPath).size > 0) {
+        onProgress(100, 'Complete')
         resolve()
       } else {
         reject(new Error(`curl download failed (exit ${code}): ${errTail.trim() || 'network error'}`))
@@ -2119,79 +2086,100 @@ async function downloadViaCurl(
   })
 }
 
+async function downloadViaStreamingFetch(
+  urlStr: string,
+  destPath: string,
+  onProgress: (pct: number, detail?: string) => void
+): Promise<void> {
+  if (!isTrustedUpdateUrl(urlStr)) {
+    throw new Error('Blocked untrusted update download origin.')
+  }
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 45000)
+  try {
+    onProgress(1, 'Connecting...')
+    const res = await fetch(urlStr, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'OmniDev-Studio-App' },
+      signal: controller.signal
+    })
+    if (!res.ok || !res.body) {
+      throw new Error(`HTTP ${res.status}`)
+    }
+    const totalBytes = parseInt(res.headers.get('content-length') || '0', 10)
+    const reader = res.body.getReader()
+    const out = fs.createWriteStream(destPath)
+    let downloaded = 0
+    let lastReport = 0
+    let lastBytes = 0
+    let lastTime = Date.now()
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          out.write(Buffer.from(value))
+          downloaded += value.byteLength
+          const now = Date.now()
+          if (now - lastReport >= 60 || (totalBytes > 0 && downloaded >= totalBytes)) {
+            const dtSec = Math.max(0.05, (now - lastTime) / 1000)
+            const speedMBs = Math.max(0, (downloaded - lastBytes) / (1024 * 1024) / dtSec)
+            lastBytes = downloaded
+            lastTime = now
+            lastReport = now
+            const mbDone = (downloaded / (1024 * 1024)).toFixed(2)
+            if (totalBytes > 0) {
+              const pct = Math.min(99, Math.max(1, Math.floor((downloaded * 100) / totalBytes)))
+              const mbTotal = (totalBytes / (1024 * 1024)).toFixed(2)
+              onProgress(pct, `${mbDone}/${mbTotal} MB · ${speedMBs.toFixed(1)} MB/s`)
+            } else {
+              onProgress(Math.min(95, Math.max(5, Math.floor(downloaded / 16384))), `${mbDone} MB`)
+            }
+          }
+        }
+      }
+      await new Promise<void>((resolve, reject) => {
+        out.end(() => resolve())
+        out.on('error', reject)
+      })
+      onProgress(100, 'Complete')
+    } catch (streamErr) {
+      out.destroy()
+      throw streamErr
+    }
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
 async function downloadTrustedFile(
   urlStr: string,
   destPath: string,
-  onProgress: (pct: number, detail?: string) => void,
-  redirectsLeft = 6
+  onProgress: (pct: number, detail?: string) => void
 ): Promise<void> {
   if (!isTrustedUpdateUrl(urlStr)) {
     throw new Error('Blocked untrusted update download origin.')
   }
 
-  // On macOS, native curl with --ipv4 + --retry avoids Node TLS/IPv6 ECONNRESET on GitHub CDN
-  if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
-    return downloadViaCurl(urlStr, destPath, onProgress)
-  }
-
-  const attemptNodeDownload = (targetUrl: string, left: number): Promise<void> =>
-    new Promise((resolve, reject) => {
-      if (!isTrustedUpdateUrl(targetUrl)) {
-        reject(new Error('Blocked untrusted update download origin.'))
-        return
-      }
-      const client = targetUrl.startsWith('https:') ? https : http
-      const req = client.get(
-        targetUrl,
-        { family: 4, headers: { 'User-Agent': 'OmniDev-Studio-App' }, timeout: 30000 },
-        (res) => {
-          const status = res.statusCode || 0
-          const loc = res.headers.location
-          if (status >= 300 && status < 400 && loc && left > 0) {
-            res.resume()
-            const nextUrl = new URL(loc, targetUrl).toString()
-            resolve(attemptNodeDownload(nextUrl, left - 1))
-            return
-          }
-          if (status !== 200) {
-            res.resume()
-            reject(new Error(`Download failed with HTTP ${status}`))
-            return
-          }
-          const total = parseInt(String(res.headers['content-length'] || '0'), 10)
-          let downloaded = 0
-          const out = fs.createWriteStream(destPath)
-          res.on('data', (chunk: Buffer) => {
-            downloaded += chunk.length
-            const pct = total > 0 ? Math.min(99, Math.floor((downloaded * 100) / total)) : 50
-            onProgress(pct)
-          })
-          res.pipe(out)
-          out.on('finish', () => {
-            out.close(() => resolve())
-          })
-          out.on('error', (err) => reject(err))
-        }
-      )
-      req.on('timeout', () => {
-        req.destroy(new Error('Download timed out'))
-      })
-      req.on('error', reject)
-    })
-
-  let lastErr: any = null
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await attemptNodeDownload(urlStr, redirectsLeft)
-      return
-    } catch (err: any) {
-      lastErr = err
-      if (attempt < 3) {
-        await new Promise((r) => setTimeout(r, attempt * 1000))
+  // Primary: Native streaming fetch() — zero extra HEAD round-trip, real 1%->100% chunk progress, <1s for patch ZIP
+  try {
+    await downloadViaStreamingFetch(urlStr, destPath, onProgress)
+    return
+  } catch (fetchErr) {
+    if (fs.existsSync(destPath)) {
+      try {
+        fs.unlinkSync(destPath)
+      } catch {
+        // ignore cleanup error
       }
     }
+    // Fallback on macOS: fast curl --http1.1 (no IPv4 lock, no 5-minute retry hang)
+    if (process.platform === 'darwin' && fs.existsSync('/usr/bin/curl')) {
+      return downloadViaCurl(urlStr, destPath, onProgress)
+    }
+    throw fetchErr
   }
-  throw lastErr || new Error('Download failed')
 }
 
 function validateZipSafe(archivePath: string): void {
