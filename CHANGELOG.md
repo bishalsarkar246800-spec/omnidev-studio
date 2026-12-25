@@ -2,6 +2,12 @@
 
 All notable changes to **OmniDev Studio** are documented in this file.
 
+## [1.7.0] - 2026-12-25
+
+### Added
+- **Apple macOS Liquid Glass Native UI Edition (`LiquidGlassTabs.tsx`)**: Spring-physics frosted specular glass capsule indicators (`cubic-bezier(0.22, 1, 0.36, 1)`) that glide smoothly across Right Panel (`Web AI | Agent | Preview`), Bottom Panel (`Problems | Output | Debug | Terminal | Ports`), AI Agent Mode selector (`Code | Architect | Debug | Ask`), and Activity Bar icons.
+- **Strict macOS vs Windows Platform Separation**: Automatic `data-platform="darwin"` / `"win32"` theming — macOS receives SF Pro typography, `40px` Unified Toolbar with pixel-centered traffic lights (`trafficLightPosition: { x: 14, y: 12 }`), Control Center floating glass toggle capsule, Safari/Arc-style floating glass editor tabs, `#0A84FF` Apple System Blue accents, and native inactive-window blur dimming (`visualEffectState: 'followWindow'`); Windows retains clean native Fluent chrome with Minimize/Maximize/Close window controls.
+
 ## [1.6.2] - 2026-12-21
 
 ### Improved
