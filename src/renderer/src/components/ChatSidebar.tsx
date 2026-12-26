@@ -24,7 +24,8 @@ import {
   MicOff,
   RotateCcw,
   Cpu,
-  Zap
+  Zap,
+  BookOpen
 } from 'lucide-react'
 import type { FileNode } from './FileTree'
 import type { GitStatusData } from './GitLensPanel'
@@ -70,6 +71,7 @@ interface ChatSidebarProps {
   onApplyCodeToFile: (code: string) => void
   onApplyMultipleFiles?: (files: Array<{ filePath: string; content: string }>) => Promise<void>
   onOpenDiffReview: (proposedContent: string) => void
+  onOpenFile?: (filePath: string) => void
 }
 
 function buildSkeletonContent(code: string): string {
@@ -191,7 +193,8 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   onRunAgentCommand,
   onApplyCodeToFile,
   onApplyMultipleFiles,
-  onOpenDiffReview
+  onOpenDiffReview,
+  onOpenFile
 }) => {
   const [mode, setMode] = useState<AgentMode>('code')
   const [provider, setProvider] = useState('claude')
@@ -216,7 +219,49 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
   const [autoBuildMode, setAutoBuildMode] = useState(false)
   const [skeletonMode, setSkeletonMode] = useState(false)
   const [isListening, setIsListening] = useState(false)
+  const [projectRules, setProjectRules] = useState<{
+    found: boolean
+    fileName: string | null
+    filePath: string | null
+    content: string
+  }>({ found: false, fileName: null, filePath: null, content: '' })
+  const [rulesEnabled, setRulesEnabled] = useState(true)
   const recognitionRef = useRef<any>(null)
+
+  useEffect(() => {
+    let active = true
+    if (!projectPath || !window.electronAPI?.readProjectRules) {
+      setProjectRules({ found: false, fileName: null, filePath: null, content: '' })
+      return
+    }
+    window.electronAPI
+      .readProjectRules(projectPath)
+      .then((res) => {
+        if (active && res) setProjectRules(res)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [projectPath])
+
+  const handleOpenOrCreateRules = async () => {
+    if (!projectPath) return
+    if (projectRules.found && projectRules.filePath) {
+      onOpenFile?.(projectRules.filePath)
+      return
+    }
+    const targetPath = `${projectPath}/.omnidevrules`
+    const starter = `# OmniDev Studio Project Rules\n\n## Tech Stack & Architecture\n- Describe your primary framework, language, and folder conventions here.\n\n## Coding Standards\n- Prefer small, modular, strongly typed functions.\n- Handle errors explicitly and never hardcode secrets.\n- Write unit tests for new logic.\n`
+    try {
+      await window.electronAPI?.writeFile(targetPath, starter)
+      setProjectRules({ found: true, fileName: '.omnidevrules', filePath: targetPath, content: starter })
+      setRulesEnabled(true)
+      onOpenFile?.(targetPath)
+    } catch {
+      // ignore write failure
+    }
+  }
 
   const dynamicProviderModels = useMemo(() => {
     const merged: Record<string, { label: string; models: string[] }> = { ...PROVIDER_MODELS }
@@ -400,12 +445,18 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
     setInput('')
     setIsStreaming(true)
 
+    const baseSystemPrompt = autoBuildMode
+      ? `${MODE_META[effectiveMode].systemPrompt}\n${AUTONOMOUS_AGENT_SYSTEM_ADDON}`
+      : MODE_META[effectiveMode].systemPrompt
+    const rulesAddon =
+      rulesEnabled && projectRules.found && projectRules.content.trim()
+        ? `\n\n[Workspace Project Rules (${projectRules.fileName})]\nFollow these project-specific instructions strictly:\n${projectRules.content}`
+        : ''
+
     const payloadMessages = [
       {
         role: 'system',
-        content: autoBuildMode
-          ? `${MODE_META[effectiveMode].systemPrompt}\n${AUTONOMOUS_AGENT_SYSTEM_ADDON}`
-          : MODE_META[effectiveMode].systemPrompt
+        content: `${baseSystemPrompt}${rulesAddon}`
       },
       ...messages.map((m) => ({ role: m.role, content: m.content })),
       { role: 'user', content: apiContent }
@@ -588,6 +639,38 @@ export const ChatSidebar: React.FC<ChatSidebarProps> = ({
             ))}
           </select>
         </div>
+
+        {/* Workspace Project Rules Strip (.omnidevrules / OMNIDEV.md / .cursorrules / CLAUDE.md) */}
+        {projectPath && (
+          <div className="flex items-center justify-between pt-0.5 text-[10.5px]">
+            <button
+              onClick={handleOpenOrCreateRules}
+              title={
+                projectRules.found
+                  ? `Open ${projectRules.fileName} in Editor`
+                  : 'Create starter .omnidevrules file in workspace root'
+              }
+              className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-md border transition-colors ${
+                projectRules.found && rulesEnabled
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                  : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08]'
+              }`}
+            >
+              <BookOpen className="w-3 h-3" />
+              <span>
+                {projectRules.found ? `Rules: ${projectRules.fileName}` : '+ Add .omnidevrules'}
+              </span>
+            </button>
+            {projectRules.found && (
+              <button
+                onClick={() => setRulesEnabled((v) => !v)}
+                className="text-[10px] text-zinc-500 hover:text-zinc-200 px-1.5 py-0.5 rounded hover:bg-white/[0.06]"
+              >
+                {rulesEnabled ? 'Active' : 'Paused'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* VS Code 3-segment sweeping blue progress bar while streaming */}

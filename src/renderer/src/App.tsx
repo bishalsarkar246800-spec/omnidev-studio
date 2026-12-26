@@ -44,7 +44,8 @@ import {
   Pin,
   GitCompare,
   Play,
-  Maximize2
+  Maximize2,
+  Wrench
 } from 'lucide-react'
 import { FileTree, FileNode } from './components/FileTree'
 import { BottomPanel, BottomPanelTab, DiagnosticItem, OutputLogEntry } from './components/BottomPanel'
@@ -69,6 +70,7 @@ import { NotificationCenter, type AppNotification } from './components/Notificat
 import { DiffEditorTab } from './components/DiffEditorTab'
 import { RestClientTab } from './components/RestClientTab'
 import { LiquidGlassTabs } from './components/LiquidGlassTabs'
+import { DevToolsTab } from './components/DevToolsTab'
 import {
   createCheckpoint,
   appendCheckpoint,
@@ -321,8 +323,9 @@ export default function App() {
       editorRef.current.focus?.()
     }
   }
-  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings' | 'diff' | 'rest'>('file')
+  const [activeEditorView, setActiveEditorView] = useState<'file' | 'welcome' | 'extension' | 'gitgraph' | 'settings' | 'keybindings' | 'diff' | 'rest' | 'devtools'>('file')
   const [showRestTab, setShowRestTab] = useState(false)
+  const [showDevToolsTab, setShowDevToolsTab] = useState(false)
   const [localModels, setLocalModels] = useState<
     Array<{ provider: 'ollama' | 'lmstudio' | 'mlx'; model: string; endpoint: string }>
   >([])
@@ -1976,6 +1979,36 @@ export default function App() {
                         </div>
                       )}
 
+                      {showDevToolsTab && (
+                        <div
+                          onClick={() => setActiveEditorView('devtools')}
+                          className={`h-full flex items-center space-x-1.5 px-3 text-[12.5px] cursor-pointer rounded-t-[8px] border-t-2 border-x transition-colors ${
+                            activeEditorView === 'devtools'
+                              ? 'text-white border-x-white/[0.08]'
+                              : 'border-t-transparent border-x-transparent text-[#858585] hover:text-[#cccccc]'
+                          }`}
+                          style={{
+                            backgroundColor: activeEditorView === 'devtools' ? theme.editorBg : 'transparent',
+                            borderTopColor: activeEditorView === 'devtools' ? theme.accentColor : 'transparent'
+                          }}
+                        >
+                          <Wrench className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <span>DevTools</span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setShowDevToolsTab(false)
+                              if (activeEditorView === 'devtools') {
+                                setActiveEditorView(activeFilePath ? 'file' : 'welcome')
+                              }
+                            }}
+                            className="hover:text-white hover:bg-white/10 rounded p-0.5"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+
                       {diffEditorTab && (
                         <div
                           onClick={() => setActiveEditorView('diff')}
@@ -2135,6 +2168,20 @@ export default function App() {
                       >
                         <Globe className="w-3.5 h-3.5" strokeWidth={1.6} />
                       </button>
+                      <button
+                        onClick={() => {
+                          setShowDevToolsTab(true)
+                          setActiveEditorView('devtools')
+                        }}
+                        className={`p-1.5 rounded-[5px] transition-colors ${
+                          activeEditorView === 'devtools'
+                            ? 'text-white bg-white/[0.12]'
+                            : 'text-[#858585] hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                        title="Open DevTools Utility Suite (JSON, JWT, Base64, Regex, UUID)"
+                      >
+                        <Wrench className="w-3.5 h-3.5" strokeWidth={1.6} />
+                      </button>
                     </div>
                   </div>
 
@@ -2245,6 +2292,13 @@ export default function App() {
                       <RestClientTab
                         onClose={() => {
                           setShowRestTab(false)
+                          setActiveEditorView(activeFilePath ? 'file' : 'welcome')
+                        }}
+                      />
+                    ) : activeEditorView === 'devtools' && showDevToolsTab ? (
+                      <DevToolsTab
+                        onClose={() => {
+                          setShowDevToolsTab(false)
                           setActiveEditorView(activeFilePath ? 'file' : 'welcome')
                         }}
                       />
@@ -2441,6 +2495,9 @@ export default function App() {
                           onApplyMultipleFiles={handleApplyMultipleFiles}
                           onOpenDiffReview={(proposed) => {
                             setDiffModal({ isOpen: true, proposedContent: proposed })
+                          }}
+                          onOpenFile={(filePath) => {
+                            handleSelectFile(filePath)
                           }}
                         />
                       ) : (

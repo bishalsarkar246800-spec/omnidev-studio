@@ -248,6 +248,19 @@ export interface ElectronAPI {
     error: string | null
   }>
 
+  // Live Listening Ports & Project Rules
+  portsListActive: () => Promise<{
+    ports: Array<{ port: number; pid: number; processName: string; address: string; url: string }>
+    error: string | null
+  }>
+  portsKillProcess: (pid: number) => Promise<{ ok: boolean; error: string | null }>
+  readProjectRules: (rootPath: string) => Promise<{
+    found: boolean
+    fileName: string | null
+    filePath: string | null
+    content: string
+  }>
+
   // Safe Storage (Encrypted Settings)
   saveApiKey: (provider: string, key: string) => Promise<boolean>
   getApiKey: (provider: string) => Promise<string>
@@ -392,6 +405,9 @@ const api: ElectronAPI = {
   liveServerStart: (payload) => ipcRenderer.invoke('liveServer:start', payload),
   liveServerStop: () => ipcRenderer.invoke('liveServer:stop'),
   restRequest: (payload) => ipcRenderer.invoke('rest:request', payload),
+  portsListActive: () => ipcRenderer.invoke('ports:listActive'),
+  portsKillProcess: (pid) => ipcRenderer.invoke('ports:killProcess', pid),
+  readProjectRules: (rootPath) => ipcRenderer.invoke('fs:readProjectRules', rootPath),
 
   saveApiKey: (provider, key) => ipcRenderer.invoke('settings:saveApiKey', provider, key),
   getApiKey: (provider) => ipcRenderer.invoke('settings:getApiKey', provider),
