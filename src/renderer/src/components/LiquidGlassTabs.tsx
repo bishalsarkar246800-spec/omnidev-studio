@@ -85,7 +85,7 @@ export function LiquidGlassTabs<T extends string = string>({
     <div
       ref={containerRef}
       role="tablist"
-      className={`liquid-glass-track relative inline-flex items-center p-[4px] rounded-full select-none ${
+      className={`liquid-glass-track relative inline-flex items-center p-[2px] rounded-full select-none ${
         fullWidth ? 'w-full' : ''
       } ${className}`}
     >

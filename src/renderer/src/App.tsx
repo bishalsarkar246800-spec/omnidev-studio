@@ -290,6 +290,18 @@ export default function App() {
   const [liveServerActive, setLiveServerActive] = useState(false)
   const [livePreviewReloadNonce, setLivePreviewReloadNonce] = useState(0)
   const [isFullScreen, setIsFullScreen] = useState(false)
+  const [leftSidebarSize, setLeftSidebarSize] = useState<number>(() => {
+    const saved = parseFloat(localStorage.getItem('omnidev_left_sidebar_size') || '22')
+    return Number.isFinite(saved) && saved >= 10 && saved <= 45 ? saved : 22
+  })
+  const [rightPaneSize, setRightPaneSize] = useState<number>(() => {
+    const saved = parseFloat(localStorage.getItem('omnidev_right_pane_size') || '28')
+    return Number.isFinite(saved) && saved >= 18 && saved <= 50 ? saved : 28
+  })
+  const [bottomTerminalSize, setBottomTerminalSize] = useState<number>(() => {
+    const saved = parseFloat(localStorage.getItem('omnidev_bottom_terminal_size') || '30')
+    return Number.isFinite(saved) && saved >= 15 && saved <= 80 ? saved : 30
+  })
   const isMac =
     (window.electronAPI?.platform ||
       (typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac') ? 'darwin' : 'win32')) ===
@@ -1185,65 +1197,65 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* 1. CLEAN UNIFIED APPLE TOOLBAR (38px macOS, Full-Screen Aware | 35px Windows) */}
+      {/* 1. PIXEL-MATCHED VS CODE TITLE BAR (35px, Full-Screen Aware) */}
       <div
-        className={`${isGlassTheme ? 'glass-chrome' : ''} ${
-          isMac ? 'h-[38px] px-3' : 'h-[35px] px-3'
-        } border-b flex items-center justify-between gap-3 select-none shrink-0 app-drag`}
+        className={`${isGlassTheme ? 'glass-chrome' : ''} h-[35px] border-b flex items-center justify-between px-3 select-none shrink-0 app-drag`}
         style={{
           backgroundColor: isGlassTheme ? undefined : theme.titleBarBg,
           borderColor: isGlassTheme ? 'rgba(255, 255, 255, 0.08)' : theme.borderColor
         }}
       >
-        {/* Left: Smart Traffic-Light Clearance (auto-collapses in Full Screen) + Clean Navigation & Title */}
+        {/* Left: macOS traffic-light clearance (auto-collapses in Full Screen) */}
         <div
-          className={`flex items-center space-x-1.5 app-no-drag shrink-0 transition-all duration-200 ${
-            isMac ? (isFullScreen ? 'ml-1' : 'ml-[70px]') : 'ml-0'
+          className={`flex items-center space-x-1 app-no-drag shrink-0 transition-all duration-200 ${
+            isMac ? (isFullScreen ? 'ml-1 w-8' : 'ml-16 w-20') : 'ml-0 w-20'
           }`}
-        >
+        />
+
+        {/* Center: Navigation Arrows + Original VS Code Command Center (38% width) */}
+        <div className="app-no-drag flex items-center space-x-1.5 w-[38%] min-w-[260px] max-w-[540px] mx-2">
           <button
             onClick={() => handleNavigateTabs(-1)}
-            className="w-7 h-7 flex items-center justify-center rounded-[7px] text-[#98989f] hover:text-white hover:bg-white/[0.08] transition-colors"
+            className="p-1 rounded-[6px] text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
             title="Go Back"
           >
-            <ArrowLeft className="w-[15px] h-[15px]" strokeWidth={1.75} />
+            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
           <button
             onClick={() => handleNavigateTabs(1)}
-            className="w-7 h-7 flex items-center justify-center rounded-[7px] text-[#98989f] hover:text-white hover:bg-white/[0.08] transition-colors"
+            className="p-1 rounded-[6px] text-[#858585] hover:text-[#cccccc] hover:bg-white/[0.08] transition-colors duration-150 shrink-0"
             title="Go Forward"
           >
-            <ArrowRight className="w-[15px] h-[15px]" strokeWidth={1.75} />
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
-          <span className="hidden sm:inline-block pl-1 text-[12.5px] font-medium text-[#d1d1d6] tracking-[-0.01em] truncate max-w-[160px]">
-            {projectPath ? projectPath.split('/').pop() : 'OmniDev Studio'}
-          </span>
-        </div>
-
-        {/* Center: Single Sleek Unified Liquid Glass Spotlight Search Pill */}
-        <div className="app-no-drag flex-1 flex justify-center min-w-0">
           <button
             onClick={() => setCommandPalette({ isOpen: true, mode: 'files' })}
-            className={`${
-              isMac
-                ? 'liquid-glass-group h-[28px] rounded-full px-3.5'
-                : 'h-[25px] rounded-[6px] px-3 bg-[#242424] hover:bg-[#2a2a2a] border border-white/[0.1]'
-            } w-full max-w-[460px] flex items-center justify-between text-[12px] text-[#d1d1d6] hover:text-white hover:border-white/25 transition-all group`}
+            className="flex-1 h-[26px] flex items-center justify-between px-3.5 rounded-full bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] hover:border-white/[0.16] text-[12px] text-[#cccccc] transition-all duration-150 group"
             title={isMac ? 'Search files or run commands (⌘P)' : 'Search files or run commands (Ctrl+P)'}
           >
-            <span className="flex items-center space-x-2 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[#8e8e93] group-hover:text-white shrink-0" strokeWidth={1.85} />
-              <span className="truncate text-[#aeaeb2] group-hover:text-white">
-                {projectPath ? `Search in ${projectPath.split('/').pop()}...` : 'Search files or commands...'}
+            <div className="flex items-center space-x-2 min-w-0">
+              <Search className="w-3.5 h-3.5 text-[#858585] group-hover:text-[#cccccc] shrink-0" />
+              <span className="truncate text-[#cccccc]">
+                {projectPath ? projectPath.split('/').pop() : 'Search'}
               </span>
-            </span>
-            <span className="text-[10px] font-mono text-[#8e8e93] bg-white/[0.07] px-1.5 py-0.5 rounded-[5px] shrink-0">
+            </div>
+            <span className="text-[10px] font-mono text-[#858585] shrink-0">
               {isMac ? '⌘P' : 'Ctrl+P'}
             </span>
           </button>
+          <button
+            onClick={() => {
+              setShowRightPane(true)
+              setRightTab('chat')
+            }}
+            className="h-[25px] px-2 rounded-[8px] bg-[#242424]/90 hover:bg-[#2a2a2a] border border-white/[0.1] text-[#858585] hover:text-[#cccccc] transition-colors duration-150 shrink-0 flex items-center"
+            title="Open AI Agent Chat"
+          >
+            <Code2 className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        {/* Right: Update Pill + Open, Airy Native Toolbar Buttons (Zero Cramped Pill Box) */}
+        {/* Right: Update Pill (when available) + Crisp VS Code Layout Controls */}
         <div className="flex items-center space-x-1 app-no-drag shrink-0">
           {(updateState.status === 'available' ||
             updateState.status === 'downloading' ||
@@ -1252,13 +1264,9 @@ export default function App() {
             <button
               onClick={handleDownloadAndApplyUpdate}
               disabled={updateState.status === 'downloading' || updateState.status === 'extracting'}
-              className={`flex items-center space-x-1.5 px-2.5 py-0.5 mr-1 ${
-                isMac ? 'rounded-full' : 'rounded-[5px]'
-              } text-[11px] font-medium border transition-colors ${
+              className={`flex items-center space-x-1.5 px-2.5 py-0.5 mr-1 rounded-[5px] text-[11px] font-medium border transition-colors ${
                 updateState.status === 'ready'
                   ? 'bg-emerald-600/90 hover:bg-emerald-500 text-white border-emerald-400/30'
-                  : isMac
-                  ? 'bg-[#0A84FF] hover:bg-[#1a8eff] text-white border-white/20'
                   : 'bg-[#0078d4] hover:bg-[#1084d8] text-white border-sky-400/30'
               } disabled:opacity-75`}
               title={updateState.message || `Update to v${updateState.latestVersion}`}
@@ -1275,51 +1283,51 @@ export default function App() {
                   ? `Updating ${updateState.percent}%`
                   : updateState.status === 'extracting'
                   ? 'Installing...'
-                  : `Update v${updateState.latestVersion}`}
+                  : `Download Update (v${updateState.latestVersion})`}
               </span>
             </button>
           )}
 
-          <div className="flex items-center space-x-0.5">
+          <div className="flex items-center space-x-1">
           <button
             onClick={() => setShowLeftSidebar(!showLeftSidebar)}
-            className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
-              showLeftSidebar ? 'text-[#e5e5e7] bg-white/[0.07] hover:bg-white/[0.12]' : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
+            className={`p-1.5 rounded-[5px] transition-colors ${
+              showLeftSidebar ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
             }`}
             title="Toggle Primary Side Bar (⌘B)"
           >
-            {showLeftSidebar ? <PanelLeftClose className="w-[15px] h-[15px]" strokeWidth={1.75} /> : <PanelLeft className="w-[15px] h-[15px]" strokeWidth={1.75} />}
+            {showLeftSidebar ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeft className="w-3.5 h-3.5" />}
           </button>
           <button
             onClick={() => setShowTerminal(!showTerminal)}
-            className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
-              showTerminal ? 'text-[#e5e5e7] bg-white/[0.07] hover:bg-white/[0.12]' : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
+            className={`p-1.5 rounded-[5px] transition-colors ${
+              showTerminal ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
             }`}
             title="Toggle Panel (⌘J)"
           >
-            <TerminalIcon className="w-[15px] h-[15px]" strokeWidth={1.75} />
+            <TerminalIcon className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => setShowRightPane(!showRightPane)}
-            className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
-              showRightPane ? 'text-[#e5e5e7] bg-white/[0.07] hover:bg-white/[0.12]' : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
+            className={`p-1.5 rounded-[5px] transition-colors ${
+              showRightPane ? 'text-zinc-200 hover:bg-white/[0.08]' : 'text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06]'
             }`}
             title="Toggle Secondary Side Bar (⌥⌘B)"
           >
-            {showRightPane ? <PanelRightClose className="w-[15px] h-[15px]" strokeWidth={1.75} /> : <PanelRight className="w-[15px] h-[15px]" strokeWidth={1.75} />}
+            {showRightPane ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRight className="w-3.5 h-3.5" />}
           </button>
 
           <div className="relative">
             <button
               onClick={() => setShowLayoutMenu((v) => !v)}
-              className={`w-7 h-7 flex items-center justify-center rounded-[7px] transition-colors ${
+              className={`p-1.5 rounded-md transition-colors ${
                 showLayoutMenu
                   ? 'text-white bg-white/[0.12]'
-                  : 'text-[#8e8e93] hover:text-white hover:bg-white/[0.08]'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
               }`}
               title="Customize Layout (Move Side Bar, Hide Panels, Zen Mode)"
             >
-              <LayoutGrid className="w-[15px] h-[15px]" strokeWidth={1.75} />
+              <LayoutGrid className="w-3.5 h-3.5" />
             </button>
 
             {showLayoutMenu && (
@@ -1404,10 +1412,10 @@ export default function App() {
 
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className="w-7 h-7 flex items-center justify-center text-[#8e8e93] hover:text-white hover:bg-white/[0.08] rounded-[7px] transition-colors"
+            className="p-1.5 text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06] rounded-md transition-colors"
             title="Settings (API Keys & Preferences)"
           >
-            <Settings className="w-[15px] h-[15px]" strokeWidth={1.75} />
+            <Settings className="w-3.5 h-3.5" />
           </button>
           </div>
 
@@ -1465,9 +1473,16 @@ export default function App() {
             {showLeftSidebar && !zenMode && (
               <>
                 <Panel
-                  defaultSize="22%"
-                  minSize="14%"
-                  maxSize="42%"
+                  id="left-sidebar"
+                  defaultSize={`${leftSidebarSize}%`}
+                  minSize="10%"
+                  maxSize="45%"
+                  onResize={(sz) => {
+                    if (sz.asPercentage >= 10 && sz.asPercentage <= 45) {
+                      setLeftSidebarSize(sz.asPercentage)
+                      localStorage.setItem('omnidev_left_sidebar_size', String(Math.round(sz.asPercentage * 10) / 10))
+                    }
+                  }}
                   className="flex flex-col overflow-hidden"
                 >
                   <div
@@ -1778,11 +1793,28 @@ export default function App() {
             )}
 
             {/* 2. Center: Floating Editor Card & Floating Bottom Terminal Card */}
-            <Panel defaultSize={showLeftSidebar && !zenMode ? '52%' : '68%'} minSize="30%" className="flex flex-col overflow-hidden">
+            <Panel
+              id="center-editor"
+              defaultSize={`${Math.max(
+                30,
+                100 -
+                  (showLeftSidebar && !zenMode ? leftSidebarSize : 0) -
+                  (showRightPane && !zenMode ? rightPaneSize : 0)
+              )}%`}
+              minSize="30%"
+              className="flex flex-col overflow-hidden"
+            >
               <Group orientation="vertical">
                 {/* Monaco Editor Floating Card */}
                 <Panel
-                  defaultSize={showTerminal && !zenMode ? (isBottomMaximized ? '25%' : '70%') : '100%'}
+                  id="editor-top"
+                  defaultSize={
+                    showTerminal && !zenMode
+                      ? isBottomMaximized
+                        ? '25%'
+                        : `${Math.max(20, 100 - bottomTerminalSize)}%`
+                      : '100%'
+                  }
                   minSize="20%"
                   className="bento-card flex flex-col"
                 >
@@ -2353,9 +2385,19 @@ export default function App() {
                   <>
                     <Separator className="h-[6px] bg-transparent hover:bg-[#0078d4]/60 rounded-full transition-colors cursor-row-resize select-none" />
                     <Panel
-                      defaultSize={isBottomMaximized ? '75%' : '30%'}
+                      id="bottom-terminal"
+                      defaultSize={isBottomMaximized ? '75%' : `${bottomTerminalSize}%`}
                       minSize="15%"
                       maxSize="85%"
+                      onResize={(sz) => {
+                        if (!isBottomMaximized && sz.asPercentage >= 15 && sz.asPercentage <= 80) {
+                          setBottomTerminalSize(sz.asPercentage)
+                          localStorage.setItem(
+                            'omnidev_bottom_terminal_size',
+                            String(Math.round(sz.asPercentage * 10) / 10)
+                          )
+                        }
+                      }}
                       className="bento-card flex flex-col"
                     >
                       <BottomPanel
@@ -2414,18 +2456,25 @@ export default function App() {
 
                 {/* 3. Secondary Side Bar Floating Card: Web AI vs API Chat vs Live Preview */}
                 <Panel
-                  defaultSize="28%"
-                  minSize="20%"
+                  id="right-pane"
+                  defaultSize={`${rightPaneSize}%`}
+                  minSize="18%"
                   maxSize="50%"
+                  onResize={(sz) => {
+                    if (sz.asPercentage >= 18 && sz.asPercentage <= 50) {
+                      setRightPaneSize(sz.asPercentage)
+                      localStorage.setItem('omnidev_right_pane_size', String(Math.round(sz.asPercentage * 10) / 10))
+                    }
+                  }}
                   className="flex flex-col overflow-hidden"
                 >
                   <div
                     className={`${isGlassTheme ? 'glass-sidebar' : ''} bento-card h-full flex flex-col shrink-0`}
                     style={{ backgroundColor: isGlassTheme ? undefined : theme.sideBarBg }}
                   >
-                    {/* Right Panel Header: Apple Liquid Glass Sliding Pill (Web AI | Agent | Preview) */}
+                    {/* Right Panel Header: Seamless Bar with Pure Apple Liquid Glass Sliding Active Pill */}
                     <div
-                      className="h-[42px] border-b flex items-center justify-between px-2.5 shrink-0 select-none"
+                      className="h-[38px] border-b flex items-center justify-between px-2 shrink-0 select-none"
                       style={{
                         backgroundColor: isGlassTheme ? 'rgba(24,24,24,0.72)' : theme.titleBarBg,
                         borderColor: 'rgba(255,255,255,0.08)'
